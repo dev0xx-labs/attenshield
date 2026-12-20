@@ -51,7 +51,7 @@ for (const rel of requiredFiles) {
 }
 
 // Chrome needs an exact raster for each toolbar and HiDPI scale.
-for (const size of [16, 32, 48, 128]) {
+for (const size of [16, 24, 32, 48, 128]) {
   for (const icons of [manifest.icons, manifest.action?.default_icon]) {
     const rel = icons?.[size];
     if (!rel) fail(`Missing ${size}px icon registration`);

@@ -26,85 +26,17 @@ function findChromiumBinary() {
   throw new Error("No Chromium/Chrome binary found to render SVG icons.");
 }
 
-/**
- * Bespoke Attenshield geometric mark:
- * Obsidian machined tile + cool-silver open-aperture faceted shield +
- * collinear cool-silver blade & pale champagne-gold orbital sweep.
- */
+// Solid backing keeps the mark independent of Chrome's toolbar and hover colors.
+// Coordinates snap to the target pixel grid at every registered raster size.
 export function buildIconSvg(size) {
-  const isTiny = size <= 16;
-  const isMid = size <= 48 && size > 16;
-
-  const shieldStroke = isTiny ? 3.8 : isMid ? 2.75 : 2.35;
-  const rimStroke = isTiny ? 2.0 : isMid ? 1.4 : 1.15;
-  const rx = isTiny ? 12 : 13;
-  const gapStroke = isTiny ? 4.6 : 3.6;
-
-  // Slightly wider shield footprint at 16px for crisp toolbar legibility
-  const shieldPath = isTiny
-    ? "M 41.2 12.2 L 32 9.2 L 12.5 15.2 L 12.5 34.0 C 12.5 44.6, 20.8 51.4, 32 55.4 C 43.2 51.4, 51.5 44.6, 51.5 34.0 L 51.5 24.0"
-    : "M 40.4 13.8 L 32 11.2 L 15.2 16.4 L 15.2 33.2 C 15.2 43.2, 22.2 49.4, 32 53.2 C 41.8 49.4, 48.8 43.2, 48.8 33.2 L 48.8 24.4";
-
-  // 100% collinear precision silver blade (\)
-  const silverBlade = isTiny
-    ? "M 20.6 20.4 L 25.8 20.4 L 43.6 43.2 L 38.4 43.2 Z"
-    : "M 21.8 21.2 L 26.0 21.2 L 42.6 42.4 L 38.4 42.4 Z";
-
-  // Tapered pale champagne-gold orbital sweep (/) exiting the upper-right aperture
-  const goldSweep = isTiny
-    ? "M 19.2 43.4 C 26.8 35.0, 36.2 25.8, 52.4 13.4 C 40.2 27.2, 31.4 36.0, 24.6 43.4 Z"
-    : "M 20.4 42.4 C 27.6 34.5, 36.4 26.0, 51.6 14.2 C 39.8 27.0, 31.2 35.4, 24.6 42.4 Z";
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="tileBg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#111115"/>
-      <stop offset="50%" stop-color="#070709"/>
-      <stop offset="100%" stop-color="#020203"/>
-    </linearGradient>
-    <linearGradient id="tileRim" x1="32" y1="0" x2="32" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#DDD0B4" stop-opacity="0.14"/>
-    </linearGradient>
-    <linearGradient id="shieldSilver" x1="15" y1="10" x2="49" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E4E4EA"/>
-      <stop offset="55%" stop-color="#A0A0AA"/>
-      <stop offset="100%" stop-color="#6A6A74"/>
-    </linearGradient>
-    <linearGradient id="bladeSilver" x1="21" y1="21" x2="43" y2="43" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F0F0F5"/>
-      <stop offset="100%" stop-color="#C8C8D2"/>
-    </linearGradient>
-    <linearGradient id="champagneArc" x1="20" y1="43" x2="52" y2="14" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C9B896"/>
-      <stop offset="58%" stop-color="#DDD0B4"/>
-      <stop offset="100%" stop-color="#F4ECDA"/>
-    </linearGradient>
-    <mask id="sweepCutout">
-      <rect width="64" height="64" fill="#FFFFFF"/>
-      <path d="${goldSweep}" fill="#000000" stroke="#000000" stroke-width="${gapStroke}" stroke-linejoin="round"/>
-    </mask>
-  </defs>
-
-  <!-- Machined obsidian tile -->
-  <rect x="1.5" y="1.5" width="61" height="61" rx="${rx}" fill="url(#tileBg)" stroke="url(#tileRim)" stroke-width="${rimStroke}"/>
-
-  <!-- Architectural open-aperture shield contour -->
-  <path
-    d="${shieldPath}"
-    stroke="url(#shieldSilver)"
-    stroke-width="${shieldStroke}"
-    stroke-linecap="butt"
-    stroke-linejoin="miter"
-    fill="none"
-  />
-
-  <!-- Collinear cool-silver blade with precision negative-space crossing gap -->
-  <path d="${silverBlade}" fill="url(#bladeSilver)" mask="url(#sweepCutout)"/>
-
-  <!-- Pale champagne-gold orbital sweep piercing the upper-right aperture -->
-  <path d="${goldSweep}" fill="url(#champagneArc)"/>
+  const px = value => Math.round(value * size / 16);
+  const p = (x, y) => `${px(x)} ${px(y)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">
+  <rect width="${size}" height="${size}" fill="#111318"/>
+  <path d="M ${p(8, 1)} L ${p(14, 3)} L ${p(14, 9)} L ${p(13, 12)} L ${p(8, 15)} L ${p(3, 12)} L ${p(2, 9)} L ${p(2, 3)} Z" fill="#f0f1f3"/>
+  <path d="M ${p(8, 3)} L ${p(12, 4)} L ${p(12, 9)} L ${p(11, 11)} L ${p(8, 13)} L ${p(5, 11)} L ${p(4, 9)} L ${p(4, 4)} Z" fill="#111318"/>
+  <path d="M ${p(5, 5)} L ${p(7, 5)} L ${p(11, 11)} L ${p(9, 11)} Z" fill="#f0f1f3"/>
+  <path d="M ${p(11, 4)} L ${p(12, 5)} L ${p(6, 12)} L ${p(5, 11)} Z" fill="#e8c878"/>
 </svg>`;
 }
 
@@ -216,4 +148,4 @@ async function renderIconsWithChromium(sizes) {
   }
 }
 
-await renderIconsWithChromium([16, 32, 48, 128]);
+await renderIconsWithChromium([16, 24, 32, 48, 128]);
