@@ -318,6 +318,31 @@ function buildMockHtml() {
         <a href="/csharp_engineer/status/1013">12m</a>
       </article>
     </div>
+
+    <!-- 13. Bot Ratio account (100 followers / 250 following = 0.40x < 0.5x) -> HIDDEN (bot_ratio) -->
+    <div data-testid="cellInnerDiv" id="cell-bot-ratio">
+      <article data-testid="tweet" id="tweet-bot-ratio" data-tweet-id="1014">
+        <div data-testid="User-Name">
+          <a href="/bot_ratio_acct"><span>Auto Replier</span></a>
+          <span>@bot_ratio_acct</span>
+        </div>
+        <div data-testid="tweetText">Great insights here!</div>
+        <a href="/bot_ratio_acct/status/1014">13m</a>
+      </article>
+    </div>
+
+    <!-- 14. Verified Follow Farm (@Drac0logic, 6,102 following / 8,608 followers = 1.41x < 1.5x) -> HIDDEN (follow_farm) -->
+    <div data-testid="cellInnerDiv" id="cell-follow-farm">
+      <article data-testid="tweet" id="tweet-follow-farm" data-tweet-id="1015">
+        <div data-testid="User-Name">
+          <a href="/Drac0logic"><span>Drac0logic</span></a>
+          <svg data-testid="icon-verified" width="16" height="16"></svg>
+          <span>@Drac0logic</span>
+        </div>
+        <div data-testid="tweetText">Big week ahead for builders.</div>
+        <a href="/Drac0logic/status/1015">14m</a>
+      </article>
+    </div>
   </main>
 
   <script>
@@ -408,8 +433,8 @@ function buildMockGraphQLPayload() {
                                   name: "Verified Ratio Guy",
                                 },
                                 relationship_counts: {
-                                  followers: 500,
-                                  following: 1800,
+                                  followers: 700,
+                                  following: 1000,
                                 },
                                 verification: {
                                   verified: true,
@@ -438,7 +463,7 @@ function buildMockGraphQLPayload() {
                                   name: "Reply Bot",
                                 },
                                 legacy: {
-                                  followers_count: 600,
+                                  followers_count: 1400,
                                   friends_count: 2400,
                                   verified: false,
                                 },
@@ -634,6 +659,63 @@ function buildMockGraphQLPayload() {
                                   followers_count: 1500,
                                   friends_count: 300,
                                   verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "bot_ratio_acct",
+                                  name: "Auto Replier",
+                                },
+                                legacy: {
+                                  followers_count: 100,
+                                  friends_count: 250,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: true,
+                                core: {
+                                  screen_name: "Drac0logic",
+                                  name: "Drac0logic",
+                                },
+                                relationship_counts: {
+                                  followers: 8608,
+                                  following: 6102,
+                                },
+                                verification: {
+                                  verified: true,
+                                  verified_type: "Blue",
                                 },
                               },
                             },
@@ -1057,6 +1139,8 @@ async function run() {
             "tweet-verified-bad-ratio",
             "tweet-blocked-handle",
             "tweet-blocked-name",
+            "tweet-bot-ratio",
+            "tweet-follow-farm",
             "tweet-bad-ratio",
             "tweet-low-followers",
             "tweet-bio-hashtag",
@@ -1080,6 +1164,8 @@ async function run() {
         pageSid
       );
       if (
+        states["tweet-bot-ratio"].hidden === "hard" &&
+        states["tweet-follow-farm"].hidden === "hard" &&
         states["tweet-bad-ratio"].hidden === "hard" &&
         states["tweet-verified-bad-ratio"].hidden === "hard" &&
         states["tweet-bio-hashtag"].hidden === "hard" &&
@@ -1099,6 +1185,10 @@ async function run() {
     assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
 
     // Assert every filter rule hid its exact target tweet with exact reason
+    assert.equal(tweetStates["tweet-bot-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bot-ratio"].reason, "bot_ratio");
+    assert.equal(tweetStates["tweet-follow-farm"].hidden, "hard");
+    assert.equal(tweetStates["tweet-follow-farm"].reason, "follow_farm");
     assert.equal(tweetStates["tweet-verified-bad-ratio"].hidden, "hard");
     assert.equal(tweetStates["tweet-verified-bad-ratio"].reason, "ratio");
     assert.equal(tweetStates["tweet-bio-hashtag"].hidden, "hard");
@@ -1117,7 +1207,7 @@ async function run() {
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
-      "[PASS] MAIN-world GraphQL interceptor + content script hid all 8 target tweets (including verified bad-ratio & bio-hashtag) and preserved all 5 clean/exempt tweets"
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 10 target tweets (including Bot Ratio, Follow Farm @Drac0logic, verified Bad Ratio & Bio Tags) and preserved all 5 clean/exempt tweets"
     );
 
     // 2C. Click quick-block button on tweet-quickblock-target
@@ -1144,7 +1234,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 9 &&
+        d?.lastStats?.total === 11 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1152,9 +1242,11 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 9);
+    assert.equal(storageAfterQuickBlock.lastStats.total, 11);
     assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
       blocklist: 3,
+      bot_ratio: 1,
+      follow_farm: 1,
       ratio: 2,
       low_followers: 1,
       bio_hashtag: 1,
@@ -1166,7 +1258,7 @@ async function run() {
         storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
     );
     console.log(
-      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (9 hidden)"
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (11 hidden)"
     );
 
     // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
@@ -1182,13 +1274,26 @@ async function run() {
           const bar = el.querySelector(".xs-placeholder-bar");
           const bioEl = document.getElementById("tweet-bio-hashtag");
           const bioBar = bioEl.querySelector(".xs-placeholder-bar");
+          const botEl = document.getElementById("tweet-bot-ratio");
+          const botBar = botEl.querySelector(".xs-placeholder-bar");
+          const farmEl = document.getElementById("tweet-follow-farm");
+          const farmBar = farmEl.querySelector(".xs-placeholder-bar");
           if (
             el.getAttribute("data-xs-hidden") === "placeholder" &&
             bar &&
             bioEl.getAttribute("data-xs-hidden") === "placeholder" &&
-            bioBar
+            bioBar &&
+            botEl.getAttribute("data-xs-hidden") === "placeholder" &&
+            botBar &&
+            farmEl.getAttribute("data-xs-hidden") === "placeholder" &&
+            farmBar
           ) {
-            return { ratioBar: bar.textContent, bioBar: bioBar.textContent };
+            return {
+              ratioBar: bar.textContent,
+              bioBar: bioBar.textContent,
+              botBar: botBar.textContent,
+              farmBar: farmBar.textContent,
+            };
           }
           return null;
         })()`,
@@ -1196,21 +1301,36 @@ async function run() {
       );
       return res;
     }, 5000);
-    assert.match(placeholderCheck.ratioBar, /X Shield · Ratio · @ratio_bot/);
+    assert.match(placeholderCheck.ratioBar, /X Shield · Bad Ratio · @ratio_bot/);
     assert.match(
       placeholderCheck.bioBar,
-      /X Shield · Bio Hashtag · @bio_hashtag_verified/
+      /X Shield · Bio Tags · @bio_hashtag_verified/
+    );
+    assert.match(
+      placeholderCheck.botBar,
+      /X Shield · Bot Ratio · @bot_ratio_acct/
+    );
+    assert.match(
+      placeholderCheck.farmBar,
+      /X Shield · Follow Farm · @drac0logic/
     );
 
-    // Verify popup live stats DOM reflects 9 hidden and Bio # === 1
+    // Verify popup live stats DOM reflects 11 hidden and Bot/Farm/Bio counts === 1
     const popupStats = await waitFor(async () => {
       const val = await client.evaluate(
-        `({ total: document.getElementById("statTotal").textContent, bio: document.getElementById("statBioHashtag").textContent })`,
+        `({
+          total: document.getElementById("statTotal").textContent,
+          bot: document.getElementById("statBotRatio").textContent,
+          farm: document.getElementById("statFollowFarm").textContent,
+          bio: document.getElementById("statBioHashtag").textContent,
+        })`,
         popupSid
       );
-      return val.total === "9" && val.bio === "1" ? val : null;
+      return val.total === "11" && val.bot === "1" && val.farm === "1" && val.bio === "1"
+        ? val
+        : null;
     }, 5000);
-    assert.deepEqual(popupStats, { total: "9", bio: "1" });
+    assert.deepEqual(popupStats, { total: "11", bot: "1", farm: "1", bio: "1" });
 
     // Toggle Bio Hashtags OFF -> @bio_hashtag_verified becomes visible and Bio # drops to 0
     await client.evaluate(

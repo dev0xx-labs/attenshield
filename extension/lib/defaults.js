@@ -4,6 +4,11 @@
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     hideMode: "hard", // "hard" | "placeholder"
+    hideBotRatio: true,
+    botRatioThreshold: 0.5,
+    hideFollowFarm: true,
+    followFarmMinFollowing: 2000,
+    followFarmMaxRatio: 1.5,
     hideUnverifiedFollowingGtFollowers: true,
     hideUnverifiedLowFollowers: true,
     minFollowersUnverified: 400,
@@ -31,6 +36,8 @@
 
   const FILTER_REASONS = Object.freeze({
     BLOCKLIST: "blocklist",
+    BOT_RATIO: "bot_ratio",
+    FOLLOW_FARM: "follow_farm",
     RATIO: "ratio",
     LOW_FOLLOWERS: "low_followers",
     BIO_HASHTAG: "bio_hashtag",
@@ -40,11 +47,13 @@
 
   const REASON_LABELS = Object.freeze({
     blocklist: "Blocklist",
-    ratio: "Ratio",
-    low_followers: "Low Followers",
-    bio_hashtag: "Bio Hashtag",
-    weird_symbols: "Symbols",
-    image_symbols: "Image+Symbols",
+    bot_ratio: "Bot Ratio",
+    follow_farm: "Follow Farm",
+    ratio: "Bad Ratio",
+    low_followers: "Low Reach",
+    bio_hashtag: "Bio Tags",
+    weird_symbols: "Symbol Slop",
+    image_symbols: "Media Slop",
   });
 
   function createEmptyStats() {
@@ -52,6 +61,8 @@
       total: 0,
       reasons: {
         blocklist: 0,
+        bot_ratio: 0,
+        follow_farm: 0,
         ratio: 0,
         low_followers: 0,
         bio_hashtag: 0,
@@ -68,6 +79,14 @@
     return Math.min(max, Math.max(min, Math.round(n)));
   }
 
+  function clampFloat(value, min, max, fallback, decimals = 2) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.min(max, Math.max(min, n));
+    const factor = Math.pow(10, decimals);
+    return Math.round(clamped * factor) / factor;
+  }
+
   function normalizeSettings(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const weirdSymbolsThreshold = clampInt(
@@ -81,6 +100,34 @@
       enabled:
         typeof src.enabled === "boolean" ? src.enabled : DEFAULT_SETTINGS.enabled,
       hideMode: src.hideMode === "placeholder" ? "placeholder" : "hard",
+      hideBotRatio:
+        typeof src.hideBotRatio === "boolean"
+          ? src.hideBotRatio
+          : DEFAULT_SETTINGS.hideBotRatio,
+      botRatioThreshold: clampFloat(
+        src.botRatioThreshold,
+        0.05,
+        10,
+        DEFAULT_SETTINGS.botRatioThreshold,
+        2
+      ),
+      hideFollowFarm:
+        typeof src.hideFollowFarm === "boolean"
+          ? src.hideFollowFarm
+          : DEFAULT_SETTINGS.hideFollowFarm,
+      followFarmMinFollowing: clampInt(
+        src.followFarmMinFollowing,
+        100,
+        10000000,
+        DEFAULT_SETTINGS.followFarmMinFollowing
+      ),
+      followFarmMaxRatio: clampFloat(
+        src.followFarmMaxRatio,
+        0.1,
+        10,
+        DEFAULT_SETTINGS.followFarmMaxRatio,
+        2
+      ),
       hideUnverifiedFollowingGtFollowers:
         typeof src.hideUnverifiedFollowingGtFollowers === "boolean"
           ? src.hideUnverifiedFollowingGtFollowers
@@ -126,6 +173,7 @@
     createEmptyStats,
     normalizeSettings,
     clampInt,
+    clampFloat,
   };
 
   if (typeof module !== "undefined" && module.exports) {

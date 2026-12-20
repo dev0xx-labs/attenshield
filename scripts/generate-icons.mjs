@@ -1,205 +1,219 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import zlib from "node:zlib";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ICONS_DIR = path.resolve(__dirname, "../extension/icons");
 
-// Minimal CRC32 table for PNG chunks
-const CRC_TABLE = new Uint32Array(256);
-for (let n = 0; n < 256; n++) {
-  let c = n;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+function findChromiumBinary() {
+  const candidates = [
+    process.env.CHROME_PATH,
+    "/usr/bin/google-chrome",
+    path.join(
+      os.homedir(),
+      ".cache/ms-playwright/chromium-1148/chrome-linux/chrome"
+    ),
+    "/snap/bin/chromium",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) return bin;
   }
-  CRC_TABLE[n] = c >>> 0;
+  throw new Error("No Chromium/Chrome binary found to render SVG icons.");
 }
 
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
+/**
+ * Bespoke X Shield geometric mark:
+ * Obsidian machined tile + cool-silver open-aperture faceted shield +
+ * collinear cool-silver blade & pale champagne-gold orbital sweep.
+ */
+export function buildIconSvg(size) {
+  const isTiny = size <= 16;
+  const isMid = size <= 48 && size > 16;
+
+  const shieldStroke = isTiny ? 3.8 : isMid ? 2.75 : 2.35;
+  const rimStroke = isTiny ? 2.0 : isMid ? 1.4 : 1.15;
+  const rx = isTiny ? 12 : 13;
+  const gapStroke = isTiny ? 4.6 : 3.6;
+
+  // Slightly wider shield footprint at 16px for crisp toolbar legibility
+  const shieldPath = isTiny
+    ? "M 41.2 12.2 L 32 9.2 L 12.5 15.2 L 12.5 34.0 C 12.5 44.6, 20.8 51.4, 32 55.4 C 43.2 51.4, 51.5 44.6, 51.5 34.0 L 51.5 24.0"
+    : "M 40.4 13.8 L 32 11.2 L 15.2 16.4 L 15.2 33.2 C 15.2 43.2, 22.2 49.4, 32 53.2 C 41.8 49.4, 48.8 43.2, 48.8 33.2 L 48.8 24.4";
+
+  // 100% collinear precision silver blade (\)
+  const silverBlade = isTiny
+    ? "M 20.6 20.4 L 25.8 20.4 L 43.6 43.2 L 38.4 43.2 Z"
+    : "M 21.8 21.2 L 26.0 21.2 L 42.6 42.4 L 38.4 42.4 Z";
+
+  // Tapered pale champagne-gold orbital sweep (/) exiting the upper-right aperture
+  const goldSweep = isTiny
+    ? "M 19.2 43.4 C 26.8 35.0, 36.2 25.8, 52.4 13.4 C 40.2 27.2, 31.4 36.0, 24.6 43.4 Z"
+    : "M 20.4 42.4 C 27.6 34.5, 36.4 26.0, 51.6 14.2 C 39.8 27.0, 31.2 35.4, 24.6 42.4 Z";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tileBg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111115"/>
+      <stop offset="50%" stop-color="#070709"/>
+      <stop offset="100%" stop-color="#020203"/>
+    </linearGradient>
+    <linearGradient id="tileRim" x1="32" y1="0" x2="32" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#DDD0B4" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="shieldSilver" x1="15" y1="10" x2="49" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4E4EA"/>
+      <stop offset="55%" stop-color="#A0A0AA"/>
+      <stop offset="100%" stop-color="#6A6A74"/>
+    </linearGradient>
+    <linearGradient id="bladeSilver" x1="21" y1="21" x2="43" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0F0F5"/>
+      <stop offset="100%" stop-color="#C8C8D2"/>
+    </linearGradient>
+    <linearGradient id="champagneArc" x1="20" y1="43" x2="52" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C9B896"/>
+      <stop offset="58%" stop-color="#DDD0B4"/>
+      <stop offset="100%" stop-color="#F4ECDA"/>
+    </linearGradient>
+    <mask id="sweepCutout">
+      <rect width="64" height="64" fill="#FFFFFF"/>
+      <path d="${goldSweep}" fill="#000000" stroke="#000000" stroke-width="${gapStroke}" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+
+  <!-- Machined obsidian tile -->
+  <rect x="1.5" y="1.5" width="61" height="61" rx="${rx}" fill="url(#tileBg)" stroke="url(#tileRim)" stroke-width="${rimStroke}"/>
+
+  <!-- Architectural open-aperture shield contour -->
+  <path
+    d="${shieldPath}"
+    stroke="url(#shieldSilver)"
+    stroke-width="${shieldStroke}"
+    stroke-linecap="butt"
+    stroke-linejoin="miter"
+    fill="none"
+  />
+
+  <!-- Collinear cool-silver blade with precision negative-space crossing gap -->
+  <path d="${silverBlade}" fill="url(#bladeSilver)" mask="url(#sweepCutout)"/>
+
+  <!-- Pale champagne-gold orbital sweep piercing the upper-right aperture -->
+  <path d="${goldSweep}" fill="url(#champagneArc)"/>
+</svg>`;
 }
 
-function pngChunk(type, data) {
-  const typeBuf = Buffer.from(type, "ascii");
-  const lenBuf = Buffer.alloc(4);
-  lenBuf.writeUInt32BE(data.length, 0);
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-}
-
-function encodePng(width, height, rgba) {
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const stride = width * 4;
-  const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (stride + 1)] = 0; // filter: None
-    rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
-  }
-
-  const idat = zlib.deflateSync(raw, { level: 9 });
-  return Buffer.concat([
-    signature,
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", idat),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-// Signed distance to a rounded box centered at (0,0)
-function sdRoundRect(x, y, bx, by, r) {
-  const dx = Math.abs(x) - bx + r;
-  const dy = Math.abs(y) - by + r;
-  return (
-    Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) +
-    Math.min(Math.max(dx, dy), 0) -
-    r
+async function renderIconsWithChromium(sizes) {
+  const bin = findChromiumBinary();
+  const port = 9250 + Math.floor(Math.random() * 400);
+  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), "xshield-icons-"));
+  const proc = spawn(
+    bin,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--disable-extensions",
+      `--user-data-dir=${tmpProfile}`,
+      `--remote-debugging-port=${port}`,
+      "--window-size=256,256",
+      "about:blank",
+    ],
+    { stdio: "ignore" }
   );
-}
 
-// Signed distance to a line segment from (ax, ay) to (bx, by)
-function sdSegment(px, py, ax, ay, bx, by) {
-  const pax = px - ax;
-  const pay = py - ay;
-  const bax = bx - ax;
-  const bay = by - ay;
-  const h = Math.max(
-    0,
-    Math.min(1, (pax * bax + pay * bay) / (bax * bax + bay * bay))
-  );
-  return Math.hypot(pax - bax * h, pay - bay * h);
-}
-
-// Inside-shield test in normalized [-1, 1] coordinates
-function shieldSDF(nx, ny) {
-  // Shield top: y = -0.68 + 0.14 * |x|
-  // Sides: |x| <= 0.62 for y <= 0.05, then quadratic taper to tip (0, 0.78)
-  const ax = Math.abs(nx);
-  const topY = -0.68 + 0.16 * ax;
-  if (ny < topY) {
-    return topY - ny;
-  }
-  if (ny > 0.78) {
-    return Math.hypot(ax, ny - 0.78);
-  }
-  let maxX;
-  if (ny <= 0.04) {
-    maxX = 0.62;
-  } else {
-    const t = (ny - 0.04) / (0.78 - 0.04);
-    maxX = 0.62 * (1 - t * t);
-  }
-  const dx = ax - maxX;
-  const dTop = topY - ny;
-  const dBot = ny - 0.78;
-  return Math.max(dx, dTop, dBot);
-}
-
-function blend(dst, r, g, b, a) {
-  const alpha = Math.max(0, Math.min(1, a));
-  const inv = 1 - alpha;
-  dst[0] = dst[0] * inv + r * alpha;
-  dst[1] = dst[1] * inv + g * alpha;
-  dst[2] = dst[2] * inv + b * alpha;
-  dst[3] = Math.min(1, dst[3] + alpha * (1 - dst[3]));
-}
-
-function renderIcon(size) {
-  const rgba = Buffer.alloc(size * size * 4);
-  const samples = 4; // 4x4 supersampling for crisp edges
-  const invS = 1 / samples;
-
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      let accR = 0;
-      let accG = 0;
-      let accB = 0;
-      let accA = 0;
-
-      for (let sy = 0; sy < samples; sy++) {
-        for (let sx = 0; sx < samples; sx++) {
-          const u = ((px + (sx + 0.5) * invS) / size) * 2 - 1;
-          const v = ((py + (sy + 0.5) * invS) / size) * 2 - 1;
-
-          const col = [0, 0, 0, 0];
-
-          // Outer dark obsidian rounded square
-          const bgDist = sdRoundRect(u, v, 0.94, 0.94, 0.28);
-          if (bgDist <= 0) {
-            // Subtle vertical dark slate gradient
-            const grad = (v + 1) * 0.5;
-            const r = 13 + grad * 8;
-            const g = 18 + grad * 10;
-            const b = 30 + grad * 16;
-            blend(col, r, g, b, 1);
-          }
-
-          // Subtle inner border
-          if (bgDist <= 0 && bgDist > -0.06) {
-            blend(col, 59, 130, 246, 0.32);
-          }
-
-          // Shield silhouette
-          const sDist = shieldSDF(u, v);
-          if (sDist <= 0) {
-            const gT = (v + 0.7) / 1.5;
-            const sr = 29 + gT * 10;
-            const sg = 78 + gT * 42;
-            const sb = 216 + gT * 30;
-            blend(col, sr, sg, sb, 1);
-
-            // Inner dark shield core
-            if (sDist < -0.1) {
-              blend(col, 11, 16, 28, 0.88);
-            }
-          }
-
-          // Crisp geometric "X" inside shield
-          const stroke = size <= 16 ? 0.105 : 0.088;
-          const d1 = sdSegment(u, v, -0.25, -0.22, 0.25, 0.28);
-          const d2 = sdSegment(u, v, 0.25, -0.22, -0.25, 0.28);
-          if (Math.min(d1, d2) <= stroke) {
-            blend(col, 248, 250, 252, 1);
-          }
-
-          accR += col[0];
-          accG += col[1];
-          accB += col[2];
-          accA += col[3];
+  try {
+    let wsUrl = null;
+    for (let i = 0; i < 60; i++) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+        const list = await res.json();
+        const page = list.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+        if (page) {
+          wsUrl = page.webSocketDebuggerUrl;
+          break;
         }
-      }
-
-      const n = samples * samples;
-      const idx = (py * size + px) * 4;
-      rgba[idx] = Math.round(accR / n);
-      rgba[idx + 1] = Math.round(accG / n);
-      rgba[idx + 2] = Math.round(accB / n);
-      rgba[idx + 3] = Math.round((accA / n) * 255);
+      } catch (_) {}
+      await new Promise((r) => setTimeout(r, 120));
     }
+    if (!wsUrl) throw new Error("Failed to connect to headless Chromium CDP.");
+
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener("open", resolve, { once: true });
+      ws.addEventListener("error", reject, { once: true });
+    });
+
+    let nextId = 1;
+    const pending = new Map();
+    ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(String(evt.data));
+      if (msg.id && pending.has(msg.id)) {
+        const { resolve, reject } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      }
+    });
+
+    const send = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const id = nextId++;
+        pending.set(id, { resolve, reject });
+        ws.send(JSON.stringify({ id, method, params }));
+      });
+
+    await send("Page.enable");
+    await send("Emulation.setDefaultBackgroundColorOverride", {
+      color: { r: 0, g: 0, b: 0, a: 0 },
+    });
+
+    fs.mkdirSync(ICONS_DIR, { recursive: true });
+
+    for (const size of sizes) {
+      const svg = buildIconSvg(size);
+      const html = `<!DOCTYPE html><html><head><style>*{margin:0;padding:0}html,body{width:${size}px;height:${size}px;overflow:hidden;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style></head><body>${svg}</body></html>`;
+      await send("Emulation.setDeviceMetricsOverride", {
+        width: size,
+        height: size,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await send("Page.setDocumentContent", {
+        frameId: (await send("Page.getFrameTree")).frameTree.frame.id,
+        html,
+      });
+      await new Promise((r) => setTimeout(r, 80));
+      const { data } = await send("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: 0, y: 0, width: size, height: size, scale: 1 },
+      });
+      const png = Buffer.from(data, "base64");
+      const outPath = path.join(ICONS_DIR, `icon${size}.png`);
+      fs.writeFileSync(outPath, png);
+      console.log(
+        `Generated ${path.relative(process.cwd(), outPath)} (${size}x${size}, ${png.length} bytes)`
+      );
+    }
+
+    ws.close();
+  } finally {
+    if (proc.exitCode === null) {
+      proc.kill("SIGTERM");
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        proc.kill("SIGKILL");
+      } catch (_) {}
+    }
+    try {
+      fs.rmSync(tmpProfile, { recursive: true, force: true });
+    } catch (_) {}
   }
-
-  return encodePng(size, size, rgba);
 }
 
-fs.mkdirSync(ICONS_DIR, { recursive: true });
-for (const size of [16, 48, 128]) {
-  const png = renderIcon(size);
-  const outPath = path.join(ICONS_DIR, `icon${size}.png`);
-  fs.writeFileSync(outPath, png);
-  console.log(`Generated ${path.relative(process.cwd(), outPath)} (${png.length} bytes)`);
-}
+await renderIconsWithChromium([16, 48, 128]);

@@ -43,6 +43,23 @@
     }, 2200);
   }
 
+  function formatCompactCount(n) {
+    const num = Number(n) || 0;
+    if (num >= 1000) {
+      const k = num / 1000;
+      return `${Number.isInteger(k) ? k : Number(k.toFixed(1))}k`;
+    }
+    return String(num);
+  }
+
+  function setMetricValue(id, value) {
+    const el = $(id);
+    if (!el) return;
+    const num = Number(value) || 0;
+    el.textContent = String(num);
+    el.dataset.nonzero = num > 0 ? "true" : "false";
+  }
+
   function renderHeader() {
     const enabled = state.settings.enabled;
     $("masterEnabled").checked = enabled;
@@ -56,16 +73,28 @@
     const s = state.stats || createEmptyStats();
     const r = s.reasons || {};
     $("statTotal").textContent = String(s.total || 0);
-    $("statBlocklist").textContent = String(r.blocklist || 0);
-    $("statRatio").textContent = String(r.ratio || 0);
-    $("statLowFollowers").textContent = String(r.low_followers || 0);
-    $("statBioHashtag").textContent = String(r.bio_hashtag || 0);
-    $("statWeirdSymbols").textContent = String(r.weird_symbols || 0);
-    $("statImageSymbols").textContent = String(r.image_symbols || 0);
+    setMetricValue("statBlocklist", r.blocklist);
+    setMetricValue("statBotRatio", r.bot_ratio);
+    setMetricValue("statFollowFarm", r.follow_farm);
+    setMetricValue("statRatio", r.ratio);
+    setMetricValue("statLowFollowers", r.low_followers);
+    setMetricValue("statBioHashtag", r.bio_hashtag);
+    setMetricValue("statWeirdSymbols", r.weird_symbols);
+    setMetricValue("statImageSymbols", r.image_symbols);
+  }
+
+  function setRuleRowState(ruleKey, active) {
+    const row = document.querySelector(`.rule-row[data-rule="${ruleKey}"]`);
+    if (row) row.classList.toggle("is-off", !active);
   }
 
   function renderFilters() {
     const s = state.settings;
+    $("hideBotRatio").checked = s.hideBotRatio;
+    $("botRatioThreshold").value = String(s.botRatioThreshold);
+    $("hideFollowFarm").checked = s.hideFollowFarm;
+    $("followFarmMinFollowing").value = String(s.followFarmMinFollowing);
+    $("followFarmMaxRatio").value = String(s.followFarmMaxRatio);
     $("hideRatio").checked = s.hideUnverifiedFollowingGtFollowers;
     $("hideLowFollowers").checked = s.hideUnverifiedLowFollowers;
     $("minFollowers").value = String(s.minFollowersUnverified);
@@ -75,8 +104,46 @@
     $("hideImageSymbols").checked = s.hideImageWithSymbols;
     $("imageSymbolsThreshold").value = String(s.imageSymbolsThreshold);
 
+    setRuleRowState("bot-ratio", s.hideBotRatio);
+    setRuleRowState("follow-farm", s.hideFollowFarm);
+    setRuleRowState("ratio", s.hideUnverifiedFollowingGtFollowers);
+    setRuleRowState("low-followers", s.hideUnverifiedLowFollowers);
+    setRuleRowState("bio-hashtag", s.hideBioHashtag);
+    setRuleRowState("symbols", s.hideWeirdSymbols);
+    setRuleRowState("image-symbols", s.hideImageWithSymbols);
+
+    const hintBot = $("hintBotRatio");
+    if (hintBot) hintBot.textContent = `< ${s.botRatioThreshold}x`;
+    const hintFarm = $("hintFollowFarm");
+    if (hintFarm) {
+      hintFarm.textContent = `> ${formatCompactCount(s.followFarmMinFollowing)} · < ${s.followFarmMaxRatio}x`;
+    }
+    const hintSym = $("hintSymbols");
+    if (hintSym) hintSym.textContent = `≥ ${s.weirdSymbolsThreshold}`;
+    const hintImg = $("hintImageSymbols");
+    if (hintImg) hintImg.textContent = `≥ ${s.imageSymbolsThreshold}`;
+
+    const activeCount = [
+      s.hideBotRatio,
+      s.hideFollowFarm,
+      s.hideUnverifiedFollowingGtFollowers,
+      s.hideUnverifiedLowFollowers,
+      s.hideBioHashtag,
+      s.hideWeirdSymbols,
+      s.hideImageWithSymbols,
+    ].filter(Boolean).length;
+    const rulesEl = $("activeRulesSummary");
+    if (rulesEl) rulesEl.textContent = `${activeCount}/7 RULES`;
+
     $("modeHard").classList.toggle("active", s.hideMode === "hard");
     $("modePlaceholder").classList.toggle("active", s.hideMode === "placeholder");
+
+    const hintEl = $("tuningHint");
+    if (hintEl) {
+      const modeLabel = s.hideMode === "placeholder" ? "Peek" : "Hard";
+      hintEl.textContent = `${modeLabel} · ${s.botRatioThreshold}x · ${formatCompactCount(s.followFarmMinFollowing)}/${s.followFarmMaxRatio}x`;
+    }
+
     $("cacheCount").textContent = String(state.cacheCount);
   }
 
@@ -93,10 +160,10 @@
 
     $("blockInput").placeholder = isHandles
       ? "@handle1, @handle2"
-      : "Display Name, Substring";
+      : "Display name, substring";
     $("blockSearch").placeholder = isHandles
-      ? "Search blocked handles..."
-      : "Search blocked display names...";
+      ? "Filter handles…"
+      : "Filter names…";
 
     const items = isHandles ? state.blockedHandles : state.blockedNames;
     const query = state.searchQuery.trim().toLowerCase();
@@ -111,10 +178,10 @@
       const empty = document.createElement("div");
       empty.className = "empty-state";
       empty.textContent = query
-        ? "No matching entries."
+        ? "No matching entries"
         : isHandles
-          ? "No blocked handles yet. Add @handles above or click the shield icon on any tweet."
-          : "No blocked display names yet. Matches any part of an author's name (case-insensitive).";
+          ? "No blocked handles"
+          : "No blocked display names";
       container.appendChild(empty);
       return;
     }
@@ -176,7 +243,7 @@
     if (state.activeSubTab === "handles") {
       const parsed = parseHandlesInput(raw);
       if (parsed.length === 0) {
-        showToast("Enter valid X handles (letters, digits, _)");
+        showToast("Enter valid X handles");
         return;
       }
       const merged = normalizeHandleList([...state.blockedHandles, ...parsed]);
@@ -191,7 +258,7 @@
       const added = merged.length - state.blockedNames.length;
       $("blockInput").value = "";
       await saveBlocklist("names", merged);
-      showToast(added > 0 ? `Added ${added} display name${added > 1 ? "s" : ""}` : "Already blocked");
+      showToast(added > 0 ? `Added ${added} name${added > 1 ? "s" : ""}` : "Already blocked");
     }
   }
 
@@ -280,7 +347,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("Exported x-shield-backup.json");
+    showToast("Exported backup JSON");
   }
 
   async function importJsonFile(file) {
@@ -319,6 +386,30 @@
   function bindEvents() {
     $("masterEnabled").addEventListener("change", () => {
       saveSettings({ enabled: $("masterEnabled").checked });
+    });
+
+    $("hideBotRatio").addEventListener("change", () => {
+      saveSettings({ hideBotRatio: $("hideBotRatio").checked });
+    });
+
+    $("botRatioThreshold").addEventListener("change", () => {
+      saveSettings({ botRatioThreshold: Number($("botRatioThreshold").value) });
+    });
+
+    $("hideFollowFarm").addEventListener("change", () => {
+      saveSettings({ hideFollowFarm: $("hideFollowFarm").checked });
+    });
+
+    $("followFarmMinFollowing").addEventListener("change", () => {
+      saveSettings({
+        followFarmMinFollowing: Number($("followFarmMinFollowing").value),
+      });
+    });
+
+    $("followFarmMaxRatio").addEventListener("change", () => {
+      saveSettings({
+        followFarmMaxRatio: Number($("followFarmMaxRatio").value),
+      });
     });
 
     $("hideRatio").addEventListener("change", () => {
@@ -379,14 +470,14 @@
 
     $("resetDefaultsBtn").addEventListener("click", async () => {
       await saveSettings(DEFAULT_SETTINGS);
-      showToast("Filters reset to defaults");
+      showToast("Reset to defaults");
     });
 
     $("clearCacheBtn").addEventListener("click", async () => {
       state.cacheCount = 0;
       await chrome.storage.local.set({ [STORAGE_KEYS.USER_CACHE]: {} });
       renderFilters();
-      showToast("Profile cache cleared");
+      showToast("Cache cleared");
     });
 
     $("tabFilters").addEventListener("click", () => switchTab("filters"));
@@ -425,11 +516,11 @@
       if (state.activeSubTab === "handles") {
         if (state.blockedHandles.length === 0) return;
         await saveBlocklist("handles", []);
-        showToast("Cleared blocked handles");
+        showToast("Cleared handles");
       } else {
         if (state.blockedNames.length === 0) return;
         await saveBlocklist("names", []);
-        showToast("Cleared blocked names");
+        showToast("Cleared names");
       }
     });
 
@@ -455,7 +546,7 @@
           return;
         } catch (_) {}
       }
-      showToast(next ? "Side panel mode enabled" : "Popup mode enabled");
+      showToast(next ? "Side panel enabled" : "Popup mode enabled");
     });
 
     if (chrome.tabs && chrome.tabs.onActivated) {
@@ -509,9 +600,15 @@
     });
   }
 
-  if (window.location.search.includes("sidepanel") || window.innerWidth > 410) {
-    document.body.classList.add("side-panel");
+  function syncSidePanelClass() {
+    const isSidePanel =
+      window.location.search.includes("sidepanel") || window.innerWidth > 410;
+    document.documentElement.classList.toggle("side-panel", isSidePanel);
+    document.body.classList.toggle("side-panel", isSidePanel);
   }
+
+  syncSidePanelClass();
+  window.addEventListener("resize", syncSidePanelClass);
 
   bindEvents();
   loadAllState();

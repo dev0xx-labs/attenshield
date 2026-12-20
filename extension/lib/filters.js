@@ -377,7 +377,24 @@
         ? profile.followingCount
         : null;
 
-    // 2. Following > Followers (applies to any account, verified or unverified)
+    // 2. Bot Ratio: followers/following < threshold (any account, verified or unverified)
+    // Evaluated before Bad Ratio so severely inverted accounts report as Bot Ratio.
+    if (
+      settings.hideBotRatio &&
+      followersCount !== null &&
+      followingCount !== null &&
+      followingCount > 0 &&
+      followersCount / followingCount < settings.botRatioThreshold
+    ) {
+      const ratio = (followersCount / followingCount).toFixed(2);
+      return {
+        hide: true,
+        reason: FILTER_REASONS.BOT_RATIO,
+        detail: `Ratio ${ratio}x < ${settings.botRatioThreshold}x (${followersCount}/${followingCount})`,
+      };
+    }
+
+    // 3. Bad Ratio: Following > Followers (any account, verified or unverified)
     if (
       settings.hideUnverifiedFollowingGtFollowers &&
       followersCount !== null &&
@@ -391,7 +408,24 @@
       };
     }
 
-    // 3. Unverified + Low Followers (stays unverified-only)
+    // 4. Follow Farm: high following count + low followers/following ratio (any account)
+    if (
+      settings.hideFollowFarm &&
+      followersCount !== null &&
+      followingCount !== null &&
+      followingCount > 0 &&
+      followingCount > settings.followFarmMinFollowing &&
+      followersCount / followingCount < settings.followFarmMaxRatio
+    ) {
+      const ratio = (followersCount / followingCount).toFixed(2);
+      return {
+        hide: true,
+        reason: FILTER_REASONS.FOLLOW_FARM,
+        detail: `${followingCount} following (${ratio}x < ${settings.followFarmMaxRatio}x)`,
+      };
+    }
+
+    // 5. Low Reach: Unverified + Low Followers (stays unverified-only)
     if (
       settings.hideUnverifiedLowFollowers &&
       !isVerified &&

@@ -96,7 +96,7 @@ test("manual display name blocklist matches substrings case-insensitively on aut
   assert.equal(byQuotedName.reason, FILTER_REASONS.BLOCKLIST);
 });
 
-test("following > followers rule hides ANY account (verified or unverified) with negative ratio", () => {
+test("following > followers rule (Bad Ratio) hides ANY account with 0.5 <= ratio < 1.0", () => {
   const cfg = makeConfig();
 
   const badRatioUnverified = evaluateTweet(
@@ -104,7 +104,7 @@ test("following > followers rule hides ANY account (verified or unverified) with
       authorHandle: "replyguy",
       text: "Great point!",
       domVerified: false,
-      profile: { followersCount: 500, followingCount: 1800, isVerified: false },
+      profile: { followersCount: 600, followingCount: 900, isVerified: false },
     },
     cfg
   );
@@ -127,7 +127,7 @@ test("following > followers rule hides ANY account (verified or unverified) with
       authorHandle: "verified_ratio",
       text: "Hello",
       domVerified: false,
-      profile: { followersCount: 500, followingCount: 2500, isVerified: true },
+      profile: { followersCount: 700, followingCount: 1000, isVerified: true },
     },
     cfg
   );
@@ -139,7 +139,7 @@ test("following > followers rule hides ANY account (verified or unverified) with
       authorHandle: "verified_dom",
       text: "Hello",
       domVerified: true,
-      profile: { followersCount: 200, followingCount: 900, isVerified: true },
+      profile: { followersCount: 600, followingCount: 900, isVerified: true },
     },
     cfg
   );
@@ -157,7 +157,7 @@ test("following > followers rule hides ANY account (verified or unverified) with
   );
   assert.equal(verifiedGoodRatio.hide, false);
 
-  // Disabling rule preserves verified and unverified accounts with negative ratio
+  // Disabling Bad Ratio preserves accounts with 0.5 <= ratio < 1.0 (not Bot Ratio or Follow Farm)
   const disabledCfg = makeConfig({
     settings: { hideUnverifiedFollowingGtFollowers: false },
   });
@@ -167,7 +167,7 @@ test("following > followers rule hides ANY account (verified or unverified) with
         authorHandle: "verified_ratio",
         text: "Hello",
         domVerified: true,
-        profile: { followersCount: 500, followingCount: 2500, isVerified: true },
+        profile: { followersCount: 700, followingCount: 1000, isVerified: true },
       },
       disabledCfg
     ).hide,
@@ -180,6 +180,170 @@ test("following > followers rule hides ANY account (verified or unverified) with
     cfg
   );
   assert.equal(unknownCounts.hide, false);
+});
+
+test("Bot Ratio rule hides verified & unverified accounts below threshold before Bad Ratio, guards following === 0", () => {
+  const cfg = makeConfig();
+
+  // 100 followers / 250 following = 0.40 < 0.5 -> Bot Ratio (not Bad Ratio)
+  const botUnverified = evaluateTweet(
+    {
+      authorHandle: "bot_ratio_acct",
+      text: "Nice post!",
+      domVerified: false,
+      profile: { followersCount: 100, followingCount: 250, isVerified: false },
+    },
+    cfg
+  );
+  assert.equal(botUnverified.hide, true);
+  assert.equal(botUnverified.reason, FILTER_REASONS.BOT_RATIO);
+
+  // Verified severe bot ratio -> still hidden as Bot Ratio
+  const botVerified = evaluateTweet(
+    {
+      authorHandle: "verified_bot_ratio",
+      text: "Agreed!",
+      domVerified: true,
+      profile: { followersCount: 400, followingCount: 1500, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(botVerified.hide, true);
+  assert.equal(botVerified.reason, FILTER_REASONS.BOT_RATIO);
+
+  // Boundary: exact 0.50 (500 / 1000) is NOT Bot Ratio (falls through to Bad Ratio)
+  const exactHalf = evaluateTweet(
+    {
+      authorHandle: "half_ratio",
+      text: "Hello",
+      domVerified: true,
+      profile: { followersCount: 500, followingCount: 1000, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(exactHalf.hide, true);
+  assert.equal(exactHalf.reason, FILTER_REASONS.RATIO);
+
+  // following === 0 MUST NEVER trigger Bot Ratio
+  const zeroFollowing = evaluateTweet(
+    {
+      authorHandle: "zero_following_acct",
+      text: "Announcement",
+      domVerified: true,
+      profile: { followersCount: 0, followingCount: 0, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(zeroFollowing.hide, false);
+
+  // Disabling Bot Ratio falls through to Bad Ratio (or allows if Bad Ratio is also off)
+  const botOff = makeConfig({ settings: { hideBotRatio: false } });
+  const fallbackToRatio = evaluateTweet(
+    {
+      authorHandle: "bot_ratio_acct",
+      text: "Nice post!",
+      domVerified: true,
+      profile: { followersCount: 100, followingCount: 250, isVerified: true },
+    },
+    botOff
+  );
+  assert.equal(fallbackToRatio.hide, true);
+  assert.equal(fallbackToRatio.reason, FILTER_REASONS.RATIO);
+
+  // Custom threshold (0.8) catches 700 / 1000 = 0.70 as Bot Ratio
+  const stricterBot = makeConfig({ settings: { botRatioThreshold: 0.8 } });
+  const caughtCustom = evaluateTweet(
+    {
+      authorHandle: "custom_bot",
+      text: "Hello",
+      domVerified: true,
+      profile: { followersCount: 700, followingCount: 1000, isVerified: true },
+    },
+    stricterBot
+  );
+  assert.equal(caughtCustom.hide, true);
+  assert.equal(caughtCustom.reason, FILTER_REASONS.BOT_RATIO);
+});
+
+test("Follow Farm rule catches @Drac0logic (6,102 following / 8,608 followers = 1.41x) and avoids false positives", () => {
+  const cfg = makeConfig();
+
+  // Exact owner case: @Drac0logic (verified, 6,102 following, 8,608 followers -> 1.41x < 1.5x)
+  const drac0logic = evaluateTweet(
+    {
+      authorHandle: "Drac0logic",
+      text: "Sharing market thoughts today.",
+      domVerified: true,
+      profile: { followersCount: 8608, followingCount: 6102, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(drac0logic.hide, true);
+  assert.equal(drac0logic.reason, FILTER_REASONS.FOLLOW_FARM);
+
+  // Unverified follow farm (2,500 following / 3,000 followers = 1.2x)
+  const unverifiedFarm = evaluateTweet(
+    {
+      authorHandle: "unverified_farm",
+      text: "gm",
+      domVerified: false,
+      profile: { followersCount: 3000, followingCount: 2500, isVerified: false },
+    },
+    cfg
+  );
+  assert.equal(unverifiedFarm.hide, true);
+  assert.equal(unverifiedFarm.reason, FILTER_REASONS.FOLLOW_FARM);
+
+  // High following but healthy ratio >= 1.5x (3,000 following / 4,500 followers = 1.5x) -> VISIBLE
+  const healthyLarge = evaluateTweet(
+    {
+      authorHandle: "big_creator",
+      text: "Great thread",
+      domVerified: true,
+      profile: { followersCount: 4500, followingCount: 3000, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(healthyLarge.hide, false);
+
+  // Ratio 1.4x but following <= 2000 (2,000 following / 2,800 followers) -> VISIBLE
+  const normalSmall = evaluateTweet(
+    {
+      authorHandle: "regular_person",
+      text: "Coffee time",
+      domVerified: false,
+      profile: { followersCount: 2800, followingCount: 2000, isVerified: false },
+    },
+    cfg
+  );
+  assert.equal(normalSmall.hide, false);
+
+  // following === 0 MUST NEVER trigger Follow Farm
+  const zeroFollowing = evaluateTweet(
+    {
+      authorHandle: "zero_following",
+      text: "Hello",
+      domVerified: true,
+      profile: { followersCount: 0, followingCount: 0, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(zeroFollowing.hide, false);
+
+  // Disabling Follow Farm allows @Drac0logic
+  const farmOff = makeConfig({ settings: { hideFollowFarm: false } });
+  assert.equal(
+    evaluateTweet(
+      {
+        authorHandle: "Drac0logic",
+        text: "Sharing market thoughts today.",
+        domVerified: true,
+        profile: { followersCount: 8608, followingCount: 6102, isVerified: true },
+      },
+      farmOff
+    ).hide,
+    false
+  );
 });
 
 test("unverified + low followers rule respects default 400 and custom thresholds, exempts verified", () => {

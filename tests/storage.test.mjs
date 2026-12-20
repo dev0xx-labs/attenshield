@@ -41,6 +41,11 @@ test("normalizes and clamps settings safely", () => {
   const s = normalizeSettings({
     enabled: false,
     hideMode: "placeholder",
+    hideBotRatio: false,
+    botRatioThreshold: 0.001,
+    hideFollowFarm: false,
+    followFarmMinFollowing: 10,
+    followFarmMaxRatio: 99,
     minFollowersUnverified: -50,
     weirdSymbolsThreshold: 999,
     imageSymbolsThreshold: 0,
@@ -48,9 +53,27 @@ test("normalizes and clamps settings safely", () => {
 
   assert.equal(s.enabled, false);
   assert.equal(s.hideMode, "placeholder");
+  assert.equal(s.hideBotRatio, false);
+  assert.equal(s.botRatioThreshold, 0.05);
+  assert.equal(s.hideFollowFarm, false);
+  assert.equal(s.followFarmMinFollowing, 100);
+  assert.equal(s.followFarmMaxRatio, 10);
   assert.equal(s.minFollowersUnverified, 0);
   assert.equal(s.weirdSymbolsThreshold, 15);
   assert.equal(s.imageSymbolsThreshold, 1);
+
+  // Backwards compatibility: legacy saved settings without new keys inherit defaults
+  const legacy = normalizeSettings({
+    enabled: true,
+    hideUnverifiedFollowingGtFollowers: true,
+    minFollowersUnverified: 600,
+  });
+  assert.equal(legacy.hideBotRatio, true);
+  assert.equal(legacy.botRatioThreshold, 0.5);
+  assert.equal(legacy.hideFollowFarm, true);
+  assert.equal(legacy.followFarmMinFollowing, 2000);
+  assert.equal(legacy.followFarmMaxRatio, 1.5);
+  assert.equal(legacy.minFollowersUnverified, 600);
 
   const fallback = normalizeSettings(null);
   assert.deepEqual(fallback, DEFAULT_SETTINGS);

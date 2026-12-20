@@ -45,9 +45,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.action.setBadgeText(badgeTarget).catch(() => {});
     chrome.action
       .setBadgeBackgroundColor(
-        tabId ? { tabId, color: "#2563eb" } : { color: "#2563eb" }
+        tabId ? { tabId, color: "#18181c" } : { color: "#18181c" }
       )
       .catch(() => {});
+    if (chrome.action.setBadgeTextColor) {
+      chrome.action
+        .setBadgeTextColor(
+          tabId ? { tabId, color: "#ddd0b4" } : { color: "#ddd0b4" }
+        )
+        .catch(() => {});
+    }
 
     (async () => {
       try {
