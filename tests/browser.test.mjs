@@ -1154,6 +1154,7 @@ async function verifyCumulativeStats(client, detailSid, popupSid, popupTargetId,
   const reopened = await openPage(client, `chrome-extension://${extId}/popup.html`);
   await waitFor(() => client.evaluate('document.body?.dataset.xsReady === "true"', reopened));
   assert.deepEqual(await readCounts(client, reopened), ["17", "6", "3", "2"]);
+  assert.equal(await client.evaluate(`chrome.action.getBadgeText({})`, reopened), "");
   const ids = await client.evaluate('chrome.storage.local.get("countedTweetIds").then(d => d.countedTweetIds)', reopened);
   assert.equal(ids.length, 17);
   assert.ok(ids.every(id => /^[a-f0-9]{64}$/.test(id)), "Stored deduplication keys must be hashes");

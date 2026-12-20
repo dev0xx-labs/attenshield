@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 
 const require = createRequire(import.meta.url);
 const { DEFAULT_SETTINGS, normalizeSettings, CACHE_LIMITS } = require("../extension/lib/defaults.js");
@@ -405,4 +407,31 @@ test("privacy migration removes profiles and hashes legacy deduplication keys wi
   await record([{ key: textKey, reason: "blocklist" }, { key: "new post text", reason: "blocklist" }]);
   assert.equal(storage.data.cumulativeStats.total, 3);
   assert.ok(!JSON.stringify(storage.data).includes("post text"));
+});
+
+
+test("startup and install clear the badge while recording counts never sets it", async () => {
+  const listeners = {};
+  const badgeCalls = [];
+  const event = name => ({ addListener: fn => { listeners[name] = fn; } });
+  const recorder = async () => ({ total: 42 });
+  recorder.migrate = async () => {};
+  const context = {
+    importScripts() {}, console,
+    AttenshieldDefaults: { STORAGE_KEYS: { SIDE_PANEL_MODE: "sidePanelMode" } },
+    AttenshieldStats: { createStatsRecorder: () => recorder },
+    AttenshieldBlocklistMigration: { installDefaultBlocklist: async () => {} },
+    chrome: {
+      action: { setBadgeText: async value => { badgeCalls.push(value.text); } },
+      storage: { local: { get: async () => ({}) } },
+      runtime: { onInstalled: event("install"), onStartup: event("startup"), onMessage: event("message") },
+    },
+  };
+  runInNewContext(readFileSync(new URL("../extension/background.js", import.meta.url), "utf8"), context);
+  listeners.install({ reason: "update" });
+  listeners.startup();
+  assert.deepEqual(badgeCalls, ["", ""]);
+  const reply = await new Promise(resolve => listeners.message({ type: "recordHidden", entries: [{}] }, {}, resolve));
+  assert.equal(reply.ok, true);
+  assert.deepEqual(badgeCalls, ["", ""]);
 });

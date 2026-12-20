@@ -50,6 +50,19 @@ for (const rel of requiredFiles) {
   if (!fs.existsSync(full)) fail(`Missing required file: ${rel}`);
 }
 
+// Chrome needs an exact raster for each toolbar and HiDPI scale.
+for (const size of [16, 32, 48, 128]) {
+  for (const icons of [manifest.icons, manifest.action?.default_icon]) {
+    const rel = icons?.[size];
+    if (!rel) fail(`Missing ${size}px icon registration`);
+    const png = fs.readFileSync(path.join(EXT_DIR, rel));
+    if (png.length < 24 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" ||
+        png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size) {
+      fail(`Icon ${rel} must be a ${size}x${size} PNG`);
+    }
+  }
+}
+
 // Verify JS syntax and ensure zero TellrBot / auth / backend remnants
 const forbiddenPatterns = [
   /\b(?:hideMode|blockedNames|BLOCKED_NAMES|resetDefaultsBtn|clearCacheBtn|subTabNames)\b/,

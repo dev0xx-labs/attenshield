@@ -216,4 +216,4 @@ async function renderIconsWithChromium(sizes) {
   }
 }
 
-await renderIconsWithChromium([16, 48, 128]);
+await renderIconsWithChromium([16, 32, 48, 128]);

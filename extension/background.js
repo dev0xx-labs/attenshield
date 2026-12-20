@@ -15,20 +15,10 @@ async function applySidePanelPref() {
 
 const recordHidden = globalThis.AttenshieldStats.createStatsRecorder(chrome.storage.local);
 
-function updateBadge(count) {
-  const text = count > 999 ? "999+" : count ? String(count) : "";
-  chrome.action.setBadgeText({ text }).catch(() => {});
-}
-
 async function initialize() {
+  await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   await recordHidden.migrate();
   await applySidePanelPref();
-  await chrome.action.setBadgeBackgroundColor({ color: "#18181c" });
-  if (chrome.action.setBadgeTextColor) {
-    await chrome.action.setBadgeTextColor({ color: "#ddd0b4" });
-  }
-  const data = await chrome.storage.local.get(STORAGE_KEYS.CUMULATIVE_STATS);
-  updateBadge(data[STORAGE_KEYS.CUMULATIVE_STATS]?.total);
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -48,10 +38,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return false;
 
   if (msg.type === "recordHidden" && Array.isArray(msg.entries)) {
-    recordHidden(msg.entries).then((stats) => {
-      updateBadge(stats.total);
-      sendResponse({ ok: true });
-    }, () => sendResponse({ ok: false }));
+    recordHidden(msg.entries).then(
+      () => sendResponse({ ok: true }),
+      () => sendResponse({ ok: false })
+    );
     return true;
   }
 
