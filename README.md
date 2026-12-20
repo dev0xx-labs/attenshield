@@ -12,11 +12,14 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
   - Subtle in-feed quick-block shield button on every tweet for one-click blocking & hiding.
   - Searchable popup UI with batch add, remove, and JSON backup import/export.
 - **Configurable AI-Slop Filters** (all enabled by default, toggleable in popup)
-  - **Following > Followers**: Hides tweets from any account (verified or unverified) with a negative follow ratio.
-  - **Unverified + Low Followers**: Hides tweets from unverified accounts below a configurable follower threshold (default `400`).
-  - **Bio Hashtags**: Hides tweets from any account (verified or unverified) whose profile bio contains a `#hashtag` (excluding URL fragments, `C#`, and pure numeric tags like `#1`).
-  - **Weird Symbols & Fancy Unicode**: Detects Mathematical Alphanumeric fancy fonts (`U+1D400–U+1D7FF`), enclosed alphanumerics & keycap bullets, combining-mark/zalgo spam, box-drawing/block art, decorative arrow/dingbat/emoji-bullet spam in tweet text or author display names (with configurable threshold).
-  - **Image Posts + Weird Symbols**: Stricter symbol sensitivity on tweets with attached media/cards (`tweetPhoto`, `card.wrapper`, `pbs.twimg.com/media`) and image alt-text while preserving normal human photos and casual emojis.
+  - **Bot Ratio** hides accounts below a follower-to-following ratio of 0.5 by default.
+  - **Follow Farm** hides accounts following more than 2,000 people with a ratio below 1.5 by default.
+  - **Bio Links** hides accounts linking to blocked domains in the bio or website field. The initial list contains `pump.fun`.
+  - **Bad Ratio**: Hides tweets from any account (verified or unverified) with a negative follow ratio.
+  - **Low Reach**: Hides tweets from unverified accounts below a configurable follower threshold (default `400`).
+  - **Bio Tags**: Hides tweets from any account (verified or unverified) whose profile bio contains a `#hashtag` (excluding URL fragments, `C#`, and pure numeric tags like `#1`).
+  - **Symbol Slop**: Detects Mathematical Alphanumeric fancy fonts (`U+1D400–U+1D7FF`), enclosed alphanumerics & keycap bullets, combining-mark/zalgo spam, box-drawing/block art, decorative arrow/dingbat/emoji-bullet spam in tweet text or author display names (with configurable threshold).
+  - **Media Slop**: Stricter symbol sensitivity on tweets with attached media/cards (`tweetPhoto`, `card.wrapper`, `pbs.twimg.com/media`) and image alt-text while preserving normal human photos and casual emojis.
 - **Zero-Backend Follower & Verification Extraction**
   - A passive, read-only `MAIN`-world content script (`document_start`) inspects X's own GraphQL `fetch`/`XHR` responses without modifying requests or responses.
   - Extracts both modern `user_results.result.core` and legacy `user_results.result.legacy` shapes plus verification flags (`is_blue_verified`, `verification.verified`, `legacy.verified`, `legacy.verified_type`) into a bounded LRU + TTL cache in `chrome.storage.local`.
@@ -24,7 +27,8 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
 - **Safe Timeline Hiding & Live Controls**
   - **Hard Hide** (default): Collapses matching tweets completely without detaching React's virtualized DOM nodes.
   - **Collapsed Peek** (optional): Replaces hidden tweets with a subtle one-line reason bar and temporary `Peek` button.
-  - **Live Stats**: Per-tab hidden counter on the toolbar badge + breakdown by reason (`Blocklist`, `Ratio`, `Low Followers`, `Bio Hashtag`, `Symbols`, `Image+Symbols`).
+  - Click the hidden count for a breakdown by filter and blocklist. Click a filter name to see its explanation and edit its thresholds. Each switch works independently.
+  - The Active/Paused pill controls all filtering. The footer contains Hard/Peek, Reset and cache controls.
   - **Instant Reactivity**: All toggle, threshold, mode, and blocklist changes apply immediately to open X tabs without refreshing.
   - Optional Chrome Side Panel mode.
 
@@ -33,6 +37,12 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
 1. Open `chrome://extensions` in Chrome or Chromium.
 2. Enable **Developer mode** (top right).
 3. Click **Load unpacked** and select the `extension/` directory in this repository.
+
+## Offline typography
+
+[SpaceX SI](https://spacexsi.com/) uses `"Greek Tau", xVf, "xVf Fallback"` for headings, body and buttons (Greek Tau covers only τ), `cursorDisplay, "cursorDisplay Fallback"` for select labels, and `geistMono, ui-monospace, SFMono-Regular, Roboto Mono, Menlo, Monaco, Liberation Mono, DejaVu Sans Mono, Courier New, monospace` for monospace text.
+
+X VF (200–800) and CURSOR Display Medium (500) are used when locally installed. No redistribution license was found for either. The extension bundles the site's [Geist Mono variable file](https://spacexsi.com/_next/static/media/GeistMono_Variable.42jdkyb02hb3d.woff2) (100–900) and [Geist Sans](https://github.com/vercel/geist-font/tree/main/packages/next/dist/fonts/geist-sans) as the offline body fallback under the [SIL Open Font License](extension/fonts/OFL.txt).
 
 ## Development & Verification
 

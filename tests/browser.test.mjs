@@ -1006,6 +1006,98 @@ function buildPartialHoverCardPayload() {
   };
 }
 
+async function verifyPopupControls(client, sid) {
+  const evaluate = (expr) => client.evaluate(expr, sid);
+  const fonts = await evaluate(`(async () => {
+    await document.fonts.ready;
+    return {
+      loaded: Array.from(document.fonts, face => [face.family, face.status]),
+      total: getComputedStyle(document.getElementById("statTotal")).fontFamily,
+      body: getComputedStyle(document.body).fontFamily,
+      label: getComputedStyle(document.getElementById("statusPill")).fontFamily,
+    };
+  })()`);
+  assert.match(fonts.total, /^geistMono,/);
+  assert.match(fonts.body, /xVf, "X VF".*Geist/);
+  assert.match(fonts.label, /^cursorDisplay, "CURSOR Display Medium"/);
+  assert.ok(fonts.loaded.some(([name, status]) => name === "geistMono" && status === "loaded"));
+
+  // Check the browser's selected glyph source as well as the declared stack.
+  await client.send("DOM.enable", {}, sid);
+  await client.send("CSS.enable", {}, sid);
+  const { root } = await client.send("DOM.getDocument", {}, sid);
+  const { nodeId } = await client.send("DOM.querySelector", {
+    nodeId: root.nodeId, selector: "#statTotal",
+  }, sid);
+  const used = await client.send("CSS.getPlatformFontsForNode", { nodeId }, sid);
+  assert.ok(used.fonts.some(f => f.isCustomFont && f.postScriptName === "GeistMono-Regular" && f.glyphCount));
+
+  for (const width of [280, 360, 620, 800, 960]) {
+    await client.send("Emulation.setDeviceMetricsOverride", {
+      width, height: 760, deviceScaleFactor: 1, mobile: false,
+    }, sid);
+    const layout = await evaluate(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const icon = rect("#sidePanelBtn");
+      return {
+        fluid: document.body.scrollWidth === innerWidth &&
+          [".header", ".telemetry", ".tabs", ".rule-row", ".panel-footer"]
+            .every(s => rect(s).left === 0 && rect(s).right === innerWidth),
+        corner: innerWidth - icon.right < 30 && icon.top < 20 &&
+          icon.bottom < rect("#statusPill").top &&
+          document.querySelectorAll("header button, header input").length === 1,
+      };
+    })()`);
+    assert.deepEqual(layout, { fluid: true, corner: true }, "Popup at " + width);
+  }
+  await client.send("Emulation.clearDeviceMetricsOverride", {}, sid);
+
+  assert.equal(await evaluate(`document.querySelector("#tuningSection, #activeRulesSummary") === null &&
+    !document.body.textContent.includes("RULES") && document.querySelectorAll(".rule-row").length === 8 &&
+    document.querySelectorAll(".disclosure[inert]").length === 9 &&
+    document.getElementById("minFollowers").closest(".disclosure").offsetHeight === 0`), true);
+
+  for (const open of [true, false]) {
+    await evaluate('document.getElementById("statTotal").click()');
+    await waitFor(() => evaluate(`(() => {
+      const details = document.getElementById("statsDetails");
+      return details.inert === ${!open} && (details.offsetHeight > 0) === ${open} &&
+        document.querySelector(".telemetry-total-group").ariaExpanded === "${open}" &&
+        details.querySelectorAll(".metric").length === 9;
+    })()`), 3000);
+  }
+
+  const fields = await evaluate(`Array.from(document.querySelectorAll(".rule-row"), row => {
+    const button = row.querySelector("button");
+    const details = row.querySelector(".disclosure");
+    button.click();
+    if (details.inert || !details.querySelector("p").textContent || button.ariaExpanded !== "true") {
+      throw Error("Failed to expand " + row.dataset.rule);
+    }
+    button.click();
+    if (!details.inert || button.ariaExpanded !== "false") throw Error("Failed to collapse");
+    return Array.from(details.querySelectorAll("input"), input => input.id);
+  })`);
+  assert.deepEqual(fields, [
+    ["botRatioThreshold"], ["followFarmMinFollowing", "followFarmMaxRatio"],
+    [], ["minFollowers"], [], ["blockedBioDomains"], ["symbolsThreshold"], ["imageSymbolsThreshold"],
+  ]);
+
+  for (const enabled of [false, true]) {
+    const result = await evaluate(`(() => {
+      document.querySelector('[data-rule="bot-ratio"] .toggle').click();
+      document.getElementById("statusPill").click();
+      return [document.getElementById("hideBotRatio").checked,
+        document.getElementById("detailsBotRatio").inert,
+        document.getElementById("statusPill").textContent];
+    })()`);
+    assert.deepEqual(result, [enabled, true, enabled ? "ACTIVE" : "PAUSED"]);
+    await waitFor(() => evaluate(`chrome.storage.local.get("settings").then(({settings}) =>
+      settings.enabled === ${enabled} && settings.hideBotRatio === ${enabled})`), 3000);
+  }
+  console.log("[PASS] Local Geist Mono glyphs, responsive header, optional stats, independent switches and disclosures");
+}
+
 async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
   const proc = spawn(
     chromiumBin,
@@ -1162,6 +1254,13 @@ async function run() {
       5000
     );
 
+    await verifyPopupControls(client, popupSid);
+    await client.evaluate(`document.querySelector('[data-rule="low-followers"] button').click()`, popupSid);
+    await waitFor(() => client.evaluate(
+      `document.getElementById("detailsLowFollowers").offsetHeight >= document.getElementById("minFollowers").offsetHeight`,
+      popupSid
+    ), 3000);
+
     // Edit threshold to 450, then back to 400 after reload check
     await client.evaluate(
       `(() => {
@@ -1202,7 +1301,9 @@ async function run() {
             const minEl = document.getElementById("minFollowers");
             const countEl = document.getElementById("blocklistTotalCount");
             if (!minEl || !countEl) return null;
-            if (minEl.value === "450" && countEl.textContent === "2") {
+            if (minEl.value === "450" && countEl.textContent === "2" &&
+                document.getElementById("hintLowReach").textContent === "< 450" &&
+                document.getElementById("detailsLowFollowers").inert) {
               return { minFollowers: minEl.value, blocklistCount: countEl.textContent };
             }
             return null;
@@ -1436,24 +1537,25 @@ async function run() {
       /X Shield · Follow Farm · @drac0logic/
     );
 
-    // Verify popup live stats DOM reflects 12 hidden, Bot/Farm === 1, and Bio (Tags+Links) === 2
+    // Verify popup live stats DOM reflects 12 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
     const popupStats = await waitFor(async () => {
       const val = await client.evaluate(
         `({
           total: document.getElementById("statTotal").textContent,
           bot: document.getElementById("statBotRatio").textContent,
           farm: document.getElementById("statFollowFarm").textContent,
-          bio: document.getElementById("statBioHashtag").textContent,
+          tags: document.getElementById("statBioHashtag").textContent,
+          links: document.getElementById("statBioLinks").textContent,
         })`,
         popupSid
       );
-      return val.total === "12" && val.bot === "1" && val.farm === "1" && val.bio === "2"
+      return val.total === "12" && val.bot === "1" && val.farm === "1" && val.tags === "1" && val.links === "1"
         ? val
         : null;
     }, 5000);
-    assert.deepEqual(popupStats, { total: "12", bot: "1", farm: "1", bio: "2" });
+    assert.deepEqual(popupStats, { total: "12", bot: "1", farm: "1", tags: "1", links: "1" });
 
-    // Toggle Bio Tags OFF -> @bio_hashtag_verified becomes visible and Bio drops to 1 (from Bio Links)
+    // Toggle Bio Tags OFF -> @bio_hashtag_verified becomes visible and Bio Links stays at 1
     await client.evaluate(
       `(() => {
         const cb = document.getElementById("hideBioHashtag");
@@ -1473,14 +1575,14 @@ async function run() {
     const bioStatAfterTagOff = await waitFor(
       () =>
         client.evaluate(
-          `document.getElementById("statBioHashtag").textContent === "1" ? "1" : null`,
+          `document.getElementById("statBioHashtag").textContent === "0" ? document.getElementById("statBioLinks").textContent : null`,
           popupSid
         ),
       5000
     );
     assert.equal(bioStatAfterTagOff, "1");
 
-    // Toggle Bio Links OFF -> @trench_pump becomes visible and Bio drops to 0
+    // Toggle Bio Links OFF -> @trench_pump becomes visible and Bio Links drops to 0
     await client.evaluate(
       `(() => {
         const cb = document.getElementById("hideBioLinks");
@@ -1500,7 +1602,7 @@ async function run() {
     const bioStatOff = await waitFor(
       () =>
         client.evaluate(
-          `document.getElementById("statBioHashtag").textContent === "0" ? "0" : null`,
+          `document.getElementById("statBioLinks").textContent === "0" ? "0" : null`,
           popupSid
         ),
       5000

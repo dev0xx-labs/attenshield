@@ -19,6 +19,10 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 if (manifest.manifest_version !== 3) fail("manifest_version must be 3");
 
 const requiredFiles = new Set([
+  "popup.css",
+  "fonts/Geist.woff2",
+  "fonts/GeistMono.woff2",
+  "fonts/OFL.txt",
   manifest.background?.service_worker,
   manifest.action?.default_popup,
   ...Object.values(manifest.icons || {}),
@@ -38,7 +42,7 @@ for (const cs of manifest.content_scripts || []) {
 for (const rel of requiredFiles) {
   if (!rel) continue;
   const full = path.join(EXT_DIR, rel);
-  if (!fs.existsSync(full)) fail(`Manifest references missing file: ${rel}`);
+  if (!fs.existsSync(full)) fail(`Missing required file: ${rel}`);
 }
 
 // Verify JS syntax and ensure zero TellrBot / auth / backend remnants

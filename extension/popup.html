@@ -41,64 +41,39 @@
         <path d="M 20.4 42.4 C 27.6 34.5, 36.4 26.0, 51.6 14.2 C 39.8 27.0, 31.2 35.4, 24.6 42.4 Z" fill="url(#hdrArc)"/>
       </svg>
       <h1 class="brand-name">X Shield</h1>
-      <span class="brand-sep" aria-hidden="true"></span>
-      <span class="status-indicator" id="statusPill">ACTIVE</span>
     </div>
 
-    <div class="header-actions">
-      <button type="button" class="icon-btn" id="sidePanelBtn" title="Toggle side panel" aria-label="Toggle side panel">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
-          <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="1"/>
-          <line x1="10.25" y1="2.25" x2="10.25" y2="13.75"/>
-        </svg>
-      </button>
-      <label class="toggle" title="Enable or pause X Shield">
-        <input type="checkbox" id="masterEnabled" checked />
-        <span class="slider"></span>
-      </label>
-    </div>
+    <button type="button" class="icon-btn" id="sidePanelBtn" title="Toggle side panel" aria-label="Toggle side panel">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25">
+        <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="1"/>
+        <line x1="10.25" y1="2.25" x2="10.25" y2="13.75"/>
+      </svg>
+    </button>
   </header>
 
-  <section class="telemetry" aria-label="Hidden posts telemetry">
+  <section class="telemetry" aria-label="Hidden posts">
     <div class="telemetry-hero">
-      <div class="telemetry-total-group">
-        <span class="telemetry-total mono" id="statTotal">0</span>
+      <button class="telemetry-total-group mono" aria-expanded="false" aria-controls="statsDetails" title="Breakdown by filter">
+        <span id="statTotal">0</span>
         <span class="telemetry-label">HIDDEN</span>
-      </div>
-      <span class="telemetry-rules mono" id="activeRulesSummary">8/8 RULES</span>
+        <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+      </button>
+      <label class="status-control">
+        <input type="checkbox" id="masterEnabled" aria-label="Enable X Shield" checked />
+        <span class="status-indicator" id="statusPill">ACTIVE</span>
+      </label>
     </div>
-    <div class="telemetry-grid">
-      <div class="metric" title="Manual blocklist">
-        <span class="metric-v mono" id="statBlocklist">0</span>
-        <span class="metric-k">Block</span>
-      </div>
-      <div class="metric" title="Bot Ratio (followers / following below threshold)">
-        <span class="metric-v mono" id="statBotRatio">0</span>
-        <span class="metric-k">Bot</span>
-      </div>
-      <div class="metric" title="Follow Farm (high following + low ratio)">
-        <span class="metric-v mono" id="statFollowFarm">0</span>
-        <span class="metric-k">Farm</span>
-      </div>
-      <div class="metric" title="Bad Ratio (following > followers)">
-        <span class="metric-v mono" id="statRatio">0</span>
-        <span class="metric-k">Ratio</span>
-      </div>
-      <div class="metric" title="Low Reach (unverified below follower threshold)">
-        <span class="metric-v mono" id="statLowFollowers">0</span>
-        <span class="metric-k">Reach</span>
-      </div>
-      <div class="metric" title="Bio Tags & Bio Links">
-        <span class="metric-v mono" id="statBioHashtag">0</span>
-        <span class="metric-k">Bio</span>
-      </div>
-      <div class="metric" title="Symbol Slop (weird Unicode / symbol spam)">
-        <span class="metric-v mono" id="statWeirdSymbols">0</span>
-        <span class="metric-k">Sym</span>
-      </div>
-      <div class="metric" title="Media Slop (image + symbols)">
-        <span class="metric-v mono" id="statImageSymbols">0</span>
-        <span class="metric-k">Media</span>
+    <div class="disclosure" id="statsDetails" inert>
+      <div class="telemetry-grid">
+        <div class="metric">Bot Ratio <span class="metric-v mono" id="statBotRatio">0</span></div>
+        <div class="metric">Follow Farm <span class="metric-v mono" id="statFollowFarm">0</span></div>
+        <div class="metric">Bad Ratio <span class="metric-v mono" id="statRatio">0</span></div>
+        <div class="metric">Low Reach <span class="metric-v mono" id="statLowFollowers">0</span></div>
+        <div class="metric">Bio Tags <span class="metric-v mono" id="statBioHashtag">0</span></div>
+        <div class="metric">Bio Links <span class="metric-v mono" id="statBioLinks">0</span></div>
+        <div class="metric">Symbol Slop <span class="metric-v mono" id="statWeirdSymbols">0</span></div>
+        <div class="metric">Media Slop <span class="metric-v mono" id="statImageSymbols">0</span></div>
+        <div class="metric">Blocklist <span class="metric-v mono" id="statBlocklist">0</span></div>
       </div>
     </div>
   </section>
@@ -116,160 +91,185 @@
     <!-- FILTERS PANEL -->
     <section class="panel active" id="panelFilters" role="tabpanel">
       <div class="rule-list">
-        <div class="rule-row" data-rule="bot-ratio" title="Hide any account with followers / following below threshold">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="bot-ratio">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsBotRatio">
             <span class="rule-label">Bot Ratio</span>
             <span class="rule-hint mono" id="hintBotRatio">&lt; 0.5x</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideBotRatio" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideBotRatio" aria-label="Enable Bot Ratio" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsBotRatio" inert>
+            <div class="rule-details">
+              <p>Hides accounts whose follower-to-following ratio falls below the limit.</p>
+              <label class="parameter">
+                Max ratio
+                <input type="number" id="botRatioThreshold" class="inline-num mono" min="0.05" max="10" step="0.05" value="0.5" />
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="follow-farm" title="Hide any account following above limit with low follower ratio">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="follow-farm">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsFollowFarm">
             <span class="rule-label">Follow Farm</span>
             <span class="rule-hint mono" id="hintFollowFarm">&gt; 2k · &lt; 1.5x</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideFollowFarm" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideFollowFarm" aria-label="Enable Follow Farm" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsFollowFarm" inert>
+            <div class="rule-details">
+              <p>Hides accounts that follow more than the minimum and have a follower-to-following ratio below the limit.</p>
+              <label class="parameter">
+                Min following
+                <input type="number" id="followFarmMinFollowing" class="inline-num mono" min="100" max="10000000" step="100" value="2000" />
+              </label>
+              <label class="parameter">
+                Max ratio
+                <input type="number" id="followFarmMaxRatio" class="inline-num mono" min="0.1" max="10" step="0.1" value="1.5" />
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="ratio" title="Hide any account where following exceeds followers">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="ratio">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsRatio">
             <span class="rule-label">Bad Ratio</span>
             <span class="rule-hint mono">&lt; 1.0x</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideRatio" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideRatio" aria-label="Enable Bad Ratio" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsRatio" inert>
+            <div class="rule-details">
+              <p>Hides accounts that follow more people than they have followers.</p>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="low-followers" title="Hide unverified accounts below minimum followers">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="low-followers">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsLowFollowers">
             <span class="rule-label">Low Reach</span>
-            <span class="rule-hint mono">&lt;</span>
-            <input type="number" id="minFollowers" class="inline-num mono" min="0" max="10000000" step="50" value="400" aria-label="Minimum followers for unverified accounts" />
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideLowFollowers" checked />
+            <span class="rule-hint mono" id="hintLowReach">&lt; 400</span>
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideLowFollowers" aria-label="Enable Low Reach" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsLowFollowers" inert>
+            <div class="rule-details">
+              <p>Hides unverified accounts with fewer followers than the minimum.</p>
+              <label class="parameter">
+                Min followers
+                <input type="number" id="minFollowers" class="inline-num mono" min="0" max="10000000" step="50" value="400" />
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="bio-hashtag" title="Hide any account with a #hashtag in profile bio">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="bio-hashtag">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsBioHashtag">
             <span class="rule-label">Bio Tags</span>
             <span class="rule-hint mono">#bio</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideBioHashtag" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideBioHashtag" aria-label="Enable Bio Tags" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsBioHashtag" inert>
+            <div class="rule-details">
+              <p>Hides accounts with hashtags in their bio.</p>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="bio-links" id="rowBioLinks" title="Hide any account with blocked domains in profile bio or website link (pump.fun)">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="bio-links">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsBioLinks">
             <span class="rule-label">Bio Links</span>
             <span class="rule-hint mono" id="hintBioLinks">pump.fun</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideBioLinks" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideBioLinks" aria-label="Enable Bio Links" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsBioLinks" inert>
+            <div class="rule-details">
+              <p>Hides accounts that link to a blocked domain in their bio or website field.</p>
+              <label class="parameter">
+                Blocked domains (comma-separated)
+                <input type="text" id="blockedBioDomains" class="inline-text mono" value="pump.fun" placeholder="pump.fun, ..." autocomplete="off" spellcheck="false" />
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="symbols" title="Hide posts or names with weird Unicode or symbol spam">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="symbols">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsWeirdSymbols">
             <span class="rule-label">Symbol Slop</span>
             <span class="rule-hint mono" id="hintSymbols">≥ 3</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideWeirdSymbols" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideWeirdSymbols" aria-label="Enable Symbol Slop" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsWeirdSymbols" inert>
+            <div class="rule-details">
+              <p>Hides posts when decorative symbols in the text or display name reach the score threshold.</p>
+              <label class="parameter">
+                Sensitivity threshold
+                <input type="number" id="symbolsThreshold" class="inline-num mono" min="1" max="15" step="1" value="3" />
+              </label>
+            </div>
+          </div>
         </div>
 
-        <div class="rule-row" data-rule="image-symbols" title="Stricter symbol filter on image and media posts">
-          <div class="rule-inline">
+        <div class="rule-row" data-rule="image-symbols">
+          <button class="rule-inline" aria-expanded="false" aria-controls="detailsImageSymbols">
             <span class="rule-label">Media Slop</span>
             <span class="rule-hint mono" id="hintImageSymbols">≥ 2</span>
-          </div>
-          <label class="toggle toggle-sm">
-            <input type="checkbox" id="hideImageSymbols" checked />
+            <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="hideImageSymbols" aria-label="Enable Media Slop" checked />
             <span class="slider"></span>
           </label>
+          <div class="disclosure" id="detailsImageSymbols" inert>
+            <div class="rule-details">
+              <p>Hides media posts when symbols in the post, display name or alt text reach the score threshold.</p>
+              <label class="parameter">
+                Media score threshold
+                <input type="number" id="imageSymbolsThreshold" class="inline-num mono" min="1" max="10" step="1" value="2" />
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 
-      <details class="tuning" id="tuningSection">
-        <summary class="tuning-summary">
-          <span class="tuning-title">Tuning</span>
-          <span class="tuning-meta">
-            <span class="mono" id="tuningHint">Hard · 0.5x · 2k/1.5x</span>
-            <svg class="tuning-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-              <path d="M3 4.5 L6 7.5 L9 4.5"/>
-            </svg>
-          </span>
-        </summary>
-        <div class="tuning-body">
-          <div class="tuning-row">
-            <span class="tuning-label">Hide mode</span>
-            <div class="segmented" role="group" aria-label="Hide mode">
-              <button type="button" class="seg-btn active" id="modeHard" data-mode="hard">Hard</button>
-              <button type="button" class="seg-btn" id="modePlaceholder" data-mode="placeholder">Peek</button>
-            </div>
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="botRatioThreshold">Bot Ratio max</label>
-            <input type="number" id="botRatioThreshold" class="inline-num mono" min="0.05" max="10" step="0.05" value="0.5" />
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="followFarmMinFollowing">Follow Farm min following</label>
-            <input type="number" id="followFarmMinFollowing" class="inline-num mono tuning-num-wide" min="100" max="10000000" step="100" value="2000" />
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="followFarmMaxRatio">Follow Farm max ratio</label>
-            <input type="number" id="followFarmMaxRatio" class="inline-num mono" min="0.1" max="10" step="0.1" value="1.5" />
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="blockedBioDomains">Bio domains</label>
-            <input type="text" id="blockedBioDomains" class="inline-text mono" value="pump.fun" placeholder="pump.fun, ..." autocomplete="off" spellcheck="false" />
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="symbolsThreshold">Symbol sensitivity</label>
-            <input type="number" id="symbolsThreshold" class="inline-num mono" min="1" max="15" step="1" value="3" />
-          </div>
-
-          <div class="tuning-row">
-            <label class="tuning-label" for="imageSymbolsThreshold">Media score</label>
-            <input type="number" id="imageSymbolsThreshold" class="inline-num mono" min="1" max="10" step="1" value="2" />
-          </div>
-
-          <div class="tuning-row tuning-row-actions">
-            <span class="tuning-note">Defaults · 0.5x · 2k/1.5x · 400</span>
-            <button type="button" class="text-btn" id="resetDefaultsBtn">Reset</button>
-          </div>
-        </div>
-      </details>
-
       <footer class="panel-footer">
+        <div class="footer-actions">
+          <div class="segmented" role="group" aria-label="Hide mode">
+            <button class="seg-btn" id="modeHard" title="Remove hidden posts">Hard</button>
+            <button class="seg-btn" id="modePlaceholder" title="Leave a collapsed placeholder">Peek</button>
+          </div>
+          <button class="text-btn" id="resetDefaultsBtn" title="Restore default filter settings">Reset</button>
+        </div>
         <div class="footer-meta">
           <span class="mono" id="cacheCount">0</span>
           <span>cached</span>
           <span class="footer-dot" aria-hidden="true">·</span>
           <button type="button" class="text-btn" id="clearCacheBtn">Clear</button>
         </div>
-        <span class="footer-tag mono">LOCAL</span>
       </footer>
     </section>
 

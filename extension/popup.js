@@ -66,7 +66,7 @@
     $("masterEnabled").checked = enabled;
     const pill = $("statusPill");
     pill.textContent = enabled ? "ACTIVE" : "PAUSED";
-    pill.classList.toggle("paused", !enabled);
+    pill.parentElement.title = enabled ? "Pause X Shield" : "Resume X Shield";
     document.body.classList.toggle("paused", !enabled);
   }
 
@@ -79,7 +79,8 @@
     setMetricValue("statFollowFarm", r.follow_farm);
     setMetricValue("statRatio", r.ratio);
     setMetricValue("statLowFollowers", r.low_followers);
-    setMetricValue("statBioHashtag", (Number(r.bio_hashtag) || 0) + (Number(r.bio_link) || 0));
+    setMetricValue("statBioHashtag", r.bio_hashtag);
+    setMetricValue("statBioLinks", r.bio_link);
     setMetricValue("statWeirdSymbols", r.weird_symbols);
     setMetricValue("statImageSymbols", r.image_symbols);
   }
@@ -118,54 +119,18 @@
 
     const domains = s.blockedBioDomains || [];
     const hintBioLinks = $("hintBioLinks");
-    if (hintBioLinks) {
-      hintBioLinks.textContent =
-        domains.length === 0
-          ? "none"
-          : domains.length === 1
-            ? domains[0]
-            : `${domains[0]} +${domains.length - 1}`;
-    }
-    const rowBioLinks = $("rowBioLinks");
-    if (rowBioLinks) {
-      rowBioLinks.title =
-        domains.length > 0
-          ? `Hide any account with blocked domains in profile bio or website link (${domains.join(", ")})`
-          : "Hide any account with blocked domains in profile bio or website link";
-    }
+    hintBioLinks.textContent = domains.length > 1
+      ? `${domains[0]} +${domains.length - 1}`
+      : domains[0] || "none";
+    hintBioLinks.title = domains.join(", ");
+    $("hintLowReach").textContent = `< ${s.minFollowersUnverified}`;
+    $("hintBotRatio").textContent = `< ${s.botRatioThreshold}x`;
+    $("hintFollowFarm").textContent = `> ${formatCompactCount(s.followFarmMinFollowing)} · < ${s.followFarmMaxRatio}x`;
+    $("hintSymbols").textContent = `≥ ${s.weirdSymbolsThreshold}`;
+    $("hintImageSymbols").textContent = `≥ ${s.imageSymbolsThreshold}`;
 
-    const hintBot = $("hintBotRatio");
-    if (hintBot) hintBot.textContent = `< ${s.botRatioThreshold}x`;
-    const hintFarm = $("hintFollowFarm");
-    if (hintFarm) {
-      hintFarm.textContent = `> ${formatCompactCount(s.followFarmMinFollowing)} · < ${s.followFarmMaxRatio}x`;
-    }
-    const hintSym = $("hintSymbols");
-    if (hintSym) hintSym.textContent = `≥ ${s.weirdSymbolsThreshold}`;
-    const hintImg = $("hintImageSymbols");
-    if (hintImg) hintImg.textContent = `≥ ${s.imageSymbolsThreshold}`;
-
-    const activeCount = [
-      s.hideBotRatio,
-      s.hideFollowFarm,
-      s.hideUnverifiedFollowingGtFollowers,
-      s.hideUnverifiedLowFollowers,
-      s.hideBioHashtag,
-      s.hideBioLinks,
-      s.hideWeirdSymbols,
-      s.hideImageWithSymbols,
-    ].filter(Boolean).length;
-    const rulesEl = $("activeRulesSummary");
-    if (rulesEl) rulesEl.textContent = `${activeCount}/8 RULES`;
-
-    $("modeHard").classList.toggle("active", s.hideMode === "hard");
-    $("modePlaceholder").classList.toggle("active", s.hideMode === "placeholder");
-
-    const hintEl = $("tuningHint");
-    if (hintEl) {
-      const modeLabel = s.hideMode === "placeholder" ? "Peek" : "Hard";
-      hintEl.textContent = `${modeLabel} · ${s.botRatioThreshold}x · ${formatCompactCount(s.followFarmMinFollowing)}/${s.followFarmMaxRatio}x`;
-    }
+    $("modeHard").setAttribute("aria-pressed", String(s.hideMode === "hard"));
+    $("modePlaceholder").setAttribute("aria-pressed", String(s.hideMode === "placeholder"));
 
     $("cacheCount").textContent = String(state.cacheCount);
   }
@@ -407,6 +372,18 @@
   }
 
   function bindEvents() {
+    for (const button of document.querySelectorAll("button[aria-expanded]")) {
+      const panel = $(button.getAttribute("aria-controls"));
+      button.addEventListener("click", () => {
+        panel.inert = !panel.inert;
+        button.setAttribute("aria-expanded", String(!panel.inert));
+      });
+    }
+
+    for (const toggle of document.querySelectorAll(".toggle")) {
+      toggle.addEventListener("click", (event) => event.stopPropagation());
+    }
+
     $("masterEnabled").addEventListener("change", () => {
       saveSettings({ enabled: $("masterEnabled").checked });
     });
@@ -621,7 +598,7 @@
       if (changes[STORAGE_KEYS.USER_CACHE]) {
         const val = changes[STORAGE_KEYS.USER_CACHE].newValue;
         state.cacheCount = val ? Object.keys(val).length : 0;
-        renderFilters();
+        $("cacheCount").textContent = String(state.cacheCount);
       }
       if (changes[STORAGE_KEYS.TAB_STATS] || changes[STORAGE_KEYS.LAST_STATS]) {
         chrome.storage.local
