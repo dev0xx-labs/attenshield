@@ -1225,7 +1225,7 @@ const closeBrowser = async (b) => {
 
 async function run() {
   const chromiumBin = findChromiumBinary();
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "x-shield-e2e-"));
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "attenshield-e2e-"));
   const prodProfileDir = path.join(tmpRoot, "profile-prod");
   const mockProfileDir = path.join(tmpRoot, "profile-mock");
   const mockExtDir = path.join(tmpRoot, "ext-mock");
@@ -1288,7 +1288,7 @@ async function run() {
         ),
       5000
     );
-    assert.equal(prodTitle, "X Shield");
+    assert.equal(prodTitle, "Attenshield");
     assert.equal(
       prodBrowser.client.consoleErrors.length,
       0,
@@ -1781,9 +1781,9 @@ async function run() {
             out[id] = {
               hidden: el.getAttribute("data-xs-hidden"),
               reason: el.getAttribute("data-xs-reason"),
-              handle: el.getAttribute("data-x-shield-handle"),
-              profile: el.getAttribute("data-x-shield-profile"),
-              decision: el.getAttribute("data-x-shield-decision"),
+              handle: el.getAttribute("data-attenshield-handle"),
+              profile: el.getAttribute("data-attenshield-profile"),
+              decision: el.getAttribute("data-attenshield-decision"),
             };
           }
           return out;
@@ -1859,8 +1859,8 @@ async function run() {
         const el = document.getElementById("tweet-td-lamiin");
         return {
           hidden: el.getAttribute("data-xs-hidden"),
-          profile: el.getAttribute("data-x-shield-profile"),
-          decision: el.getAttribute("data-x-shield-decision"),
+          profile: el.getAttribute("data-attenshield-profile"),
+          decision: el.getAttribute("data-attenshield-decision"),
         };
       })()`,
       pageSid

@@ -2,7 +2,7 @@
 
 This snapshot comes from the crowdsourced public Telegram channel [Monitoring The Exploit00rs](https://t.me/ZachXBTlist), collected on 2026-12-20. The [structured source dataset](extension/lib/default-blocklist.json) contains the original categories, sources, message IDs and notes.
 
-Included: Grade B scammers and undisclosed shillers; Grade F rugged or fake projects; Grade M engagement farms and AI slop; the crowdsourced KOL/shiller seed and individual posts #8–#550; and leaked paid-KOL rate sheets and Solana presale-rug tables #523–#551. **The leaked sheets and tables are unverified.** Categories describe reports in the source, not independent findings by X Shield.
+Included: Grade B scammers and undisclosed shillers; Grade F rugged or fake projects; Grade M engagement farms and AI slop; the crowdsourced KOL/shiller seed and individual posts #8–#550; and leaked paid-KOL rate sheets and Solana presale-rug tables #523–#551. **The leaked sheets and tables are unverified.** Categories describe reports in the source, not independent findings by Attenshield.
 
 Excluded: Grade H hacked or exploited legitimate protocols such as Ledger, Starknet and Balancer; Grade Q questionable cases; Grade N general noise; specific false positives including `kalshi`, `nypost`, `perplexitycomet` and `wintermute_t`; and the 70K InfoFi dataset.
 

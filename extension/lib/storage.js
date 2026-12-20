@@ -2,7 +2,7 @@
   "use strict";
 
   const defaultsApi =
-    root.XShieldDefaults ||
+    root.AttenshieldDefaults ||
     (typeof require === "function" ? require("./defaults.js") : null);
 
   const CACHE_LIMITS = defaultsApi.CACHE_LIMITS;
@@ -234,5 +234,5 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
-  root.XShieldStorage = api;
+  root.AttenshieldStorage = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

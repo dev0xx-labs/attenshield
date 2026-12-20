@@ -1,5 +1,5 @@
 {
-  "name": "x-shield",
+  "name": "attenshield",
   "version": "1.0.0",
   "description": "Zero-auth, zero-backend local attention protection layer for X (Twitter).",
   "private": true,

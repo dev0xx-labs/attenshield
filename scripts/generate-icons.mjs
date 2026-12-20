@@ -27,7 +27,7 @@ function findChromiumBinary() {
 }
 
 /**
- * Bespoke X Shield geometric mark:
+ * Bespoke Attenshield geometric mark:
  * Obsidian machined tile + cool-silver open-aperture faceted shield +
  * collinear cool-silver blade & pale champagne-gold orbital sweep.
  */
@@ -111,7 +111,7 @@ export function buildIconSvg(size) {
 async function renderIconsWithChromium(sizes) {
   const bin = findChromiumBinary();
   const port = 9250 + Math.floor(Math.random() * 400);
-  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), "xshield-icons-"));
+  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), "attenshield-icons-"));
   const proc = spawn(
     bin,
     [

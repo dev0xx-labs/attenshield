@@ -7,14 +7,14 @@
     createEmptyStats,
     normalizeSettings,
     normalizeDomainList,
-  } = globalThis.XShieldDefaults;
+  } = globalThis.AttenshieldDefaults;
 
   const {
     normalizeHandleList,
     parseHandlesInput,
     exportBackupPayload,
     parseImportPayload,
-  } = globalThis.XShieldStorage;
+  } = globalThis.AttenshieldStorage;
 
   const $ = (id) => document.getElementById(id);
 
@@ -63,7 +63,7 @@
     $("masterEnabled").checked = enabled;
     const label = $("statusLabel");
     label.textContent = enabled ? "ACTIVE" : "PAUSED";
-    label.parentElement.title = enabled ? "Pause X Shield" : "Resume X Shield";
+    label.parentElement.title = enabled ? "Pause Attenshield" : "Resume Attenshield";
   }
 
   function renderStats() {
@@ -266,7 +266,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "x-shield-backup.json";
+    a.download = "attenshield-backup.json";
     document.body.appendChild(a);
     a.click();
     a.remove();

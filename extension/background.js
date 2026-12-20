@@ -1,6 +1,6 @@
 importScripts("lib/defaults.js", "lib/storage.js", "lib/default-blocklist-migration.js", "lib/stats.js");
 
-const { STORAGE_KEYS } = globalThis.XShieldDefaults;
+const { STORAGE_KEYS } = globalThis.AttenshieldDefaults;
 
 async function applySidePanelPref() {
   const data = await chrome.storage.local.get(STORAGE_KEYS.SIDE_PANEL_MODE);
@@ -13,7 +13,7 @@ async function applySidePanelPref() {
   }
 }
 
-const recordHidden = globalThis.XShieldStats.createStatsRecorder(chrome.storage.local);
+const recordHidden = globalThis.AttenshieldStats.createStatsRecorder(chrome.storage.local);
 
 function updateBadge(count) {
   const text = count > 999 ? "999+" : count ? String(count) : "";
@@ -32,7 +32,7 @@ async function initialize() {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  globalThis.XShieldBlocklistMigration.installDefaultBlocklist(
+  globalThis.AttenshieldBlocklistMigration.installDefaultBlocklist(
     chrome.storage.local,
     async () => {
       const response = await fetch(chrome.runtime.getURL("lib/default-blocklist.json"));

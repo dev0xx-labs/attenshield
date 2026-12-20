@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "X Shield",
-  "version": "1.2.0",
-  "description": "Hide posts from blocked handles and filter spam on X. All settings and filtering stay in your browser.",
+  "name": "Attenshield",
+  "version": "1.3.0",
+  "description": "Reduce attention waste on X by hiding spam, paid shills, and low-signal clutter locally.",
   "permissions": [
     "storage",
     "sidePanel"
@@ -44,7 +44,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "X Shield",
+    "default_title": "Attenshield",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

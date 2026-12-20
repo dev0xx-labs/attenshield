@@ -2,7 +2,7 @@
   "use strict";
 
   const { createEmptyStats, STORAGE_KEYS, CACHE_LIMITS } =
-    root.XShieldDefaults || require("./defaults.js");
+    root.AttenshieldDefaults || require("./defaults.js");
 
   async function hashKey(key) {
     const bytes = new TextEncoder().encode(key);
@@ -67,5 +67,5 @@
 
   const api = { createStatsRecorder, hashKey };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  root.XShieldStats = api;
+  root.AttenshieldStats = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

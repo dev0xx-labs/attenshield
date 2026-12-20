@@ -221,5 +221,5 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
-  root.XShieldDefaults = api;
+  root.AttenshieldDefaults = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

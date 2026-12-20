@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const GRAPHQL_SYMBOL = Symbol.for("x-shield.graphql");
+  const GRAPHQL_SYMBOL = Symbol.for("attenshield.graphql");
   const MAX_DEPTH = 64;
   const MAX_NODES = 150000;
 

@@ -7,14 +7,14 @@
     CACHE_LIMITS,
     createEmptyStats,
     normalizeSettings,
-  } = globalThis.XShieldDefaults;
+  } = globalThis.AttenshieldDefaults;
 
-  const { evaluateTweet, normalizeHandle } = globalThis.XShieldFilters;
+  const { evaluateTweet, normalizeHandle } = globalThis.AttenshieldFilters;
 
   const {
     normalizeHandleList,
     mergeUsersIntoCache,
-  } = globalThis.XShieldStorage;
+  } = globalThis.AttenshieldStorage;
 
   const SELECTORS = {
     TWEET: 'article[data-testid="tweet"], [data-testid="tweet"]',
@@ -33,9 +33,9 @@
     REASON: "data-xs-reason",
     CELL_HIDDEN: "data-xs-cell-hidden",
     BTN_INJECTED: "data-xs-btn",
-    DEBUG_HANDLE: "data-x-shield-handle",
-    DEBUG_PROFILE: "data-x-shield-profile",
-    DEBUG_DECISION: "data-x-shield-decision",
+    DEBUG_HANDLE: "data-attenshield-handle",
+    DEBUG_PROFILE: "data-attenshield-profile",
+    DEBUG_DECISION: "data-attenshield-decision",
   };
 
   const RESERVED_PATHS = new Set([
@@ -60,10 +60,10 @@
     "communities",
   ]);
 
-  const MESSAGE_SOURCE = "x-shield-interceptor";
-  const MESSAGE_TYPE = "X_SHIELD_USERS";
-  const REQUEST_SOURCE = "x-shield-content";
-  const REQUEST_TYPE = "X_SHIELD_SYNC_REQUEST";
+  const MESSAGE_SOURCE = "attenshield-interceptor";
+  const MESSAGE_TYPE = "ATTENSHIELD_USERS";
+  const REQUEST_SOURCE = "attenshield-content";
+  const REQUEST_TYPE = "ATTENSHIELD_SYNC_REQUEST";
 
   const SHIELD_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -389,8 +389,8 @@
     btn.type = "button";
     btn.className = "xs-block-btn";
     btn.setAttribute("data-xs-handle", authorHandle);
-    btn.setAttribute("aria-label", `Block @${authorHandle} with X Shield`);
-    btn.title = `Hide @${authorHandle} with X Shield`;
+    btn.setAttribute("aria-label", `Block @${authorHandle} with Attenshield`);
+    btn.title = `Hide @${authorHandle} with Attenshield`;
     btn.innerHTML = SHIELD_SVG;
 
     btn.addEventListener("click", (e) => {

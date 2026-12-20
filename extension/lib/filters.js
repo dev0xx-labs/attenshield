@@ -2,7 +2,7 @@
   "use strict";
 
   const defaultsApi =
-    root.XShieldDefaults ||
+    root.AttenshieldDefaults ||
     (typeof require === "function" ? require("./defaults.js") : null);
 
   const FILTER_REASONS = defaultsApi.FILTER_REASONS;
@@ -321,7 +321,7 @@
   }
 
   /**
-   * Evaluate a single tweet against all active X Shield rules.
+   * Evaluate a single tweet against all active Attenshield rules.
    *
    * @param {object} tweet
    * @param {string} [tweet.authorHandle]
@@ -549,5 +549,5 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }
-  root.XShieldFilters = api;
+  root.AttenshieldFilters = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

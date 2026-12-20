@@ -1,18 +1,18 @@
 (function () {
   "use strict";
 
-  const INSTALLED_SYM = Symbol.for("x-shield.interceptorInstalled");
-  const GRAPHQL_SYM = Symbol.for("x-shield.graphql");
+  const INSTALLED_SYM = Symbol.for("attenshield.interceptorInstalled");
+  const GRAPHQL_SYM = Symbol.for("attenshield.graphql");
   if (globalThis[INSTALLED_SYM]) return;
   globalThis[INSTALLED_SYM] = true;
 
   const graphql = globalThis[GRAPHQL_SYM];
   if (!graphql || typeof graphql.extractUsersFromPayload !== "function") return;
 
-  const MESSAGE_SOURCE = "x-shield-interceptor";
-  const MESSAGE_TYPE = "X_SHIELD_USERS";
-  const REQUEST_SOURCE = "x-shield-content";
-  const REQUEST_TYPE = "X_SHIELD_SYNC_REQUEST";
+  const MESSAGE_SOURCE = "attenshield-interceptor";
+  const MESSAGE_TYPE = "ATTENSHIELD_USERS";
+  const REQUEST_SOURCE = "attenshield-content";
+  const REQUEST_TYPE = "ATTENSHIELD_SYNC_REQUEST";
   const MAX_BUFFER = 2000;
   const bufferedByHandle = new Map();
   const handledResponses = new WeakSet();
@@ -93,7 +93,7 @@
   // Passive read-only window.fetch wrapper
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
-    window.fetch = function xShieldFetch(input, init) {
+    window.fetch = function attenshieldFetch(input, init) {
       const reqUrl = extractFetchUrl(input);
       const shouldInspectReq = graphql.isTargetApiUrl(reqUrl);
       const promise = origFetch.apply(this, arguments);
@@ -131,7 +131,7 @@
   if (typeof Response === "function" && Response.prototype) {
     const origJson = Response.prototype.json;
     if (typeof origJson === "function") {
-      Response.prototype.json = function xShieldResponseJson() {
+      Response.prototype.json = function attenshieldResponseJson() {
         const promise = origJson.apply(this, arguments);
         try {
           if (
@@ -150,7 +150,7 @@
 
     const origText = Response.prototype.text;
     if (typeof origText === "function") {
-      Response.prototype.text = function xShieldResponseText() {
+      Response.prototype.text = function attenshieldResponseText() {
         const promise = origText.apply(this, arguments);
         try {
           if (
@@ -175,14 +175,14 @@
     const origOpen = XHR.prototype.open;
     const origSend = XHR.prototype.send;
 
-    XHR.prototype.open = function xShieldOpen(method, url) {
+    XHR.prototype.open = function attenshieldOpen(method, url) {
       try {
         xhrUrls.set(this, typeof url === "string" ? url : String(url || ""));
       } catch (_) {}
       return origOpen.apply(this, arguments);
     };
 
-    XHR.prototype.send = function xShieldSend() {
+    XHR.prototype.send = function attenshieldSend() {
       try {
         const reqUrl = xhrUrls.get(this) || "";
         this.addEventListener(
