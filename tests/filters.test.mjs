@@ -92,10 +92,10 @@ test("manual display name blocklist matches substrings case-insensitively on aut
   assert.equal(byQuotedName.reason, FILTER_REASONS.BLOCKLIST);
 });
 
-test("unverified + following > followers rule hides unverified negative ratio and exempts verified", () => {
+test("following > followers rule hides ANY account (verified or unverified) with negative ratio", () => {
   const cfg = makeConfig();
 
-  const badRatio = evaluateTweet(
+  const badRatioUnverified = evaluateTweet(
     {
       authorHandle: "replyguy",
       text: "Great point!",
@@ -104,8 +104,8 @@ test("unverified + following > followers rule hides unverified negative ratio an
     },
     cfg
   );
-  assert.equal(badRatio.hide, true);
-  assert.equal(badRatio.reason, FILTER_REASONS.RATIO);
+  assert.equal(badRatioUnverified.hide, true);
+  assert.equal(badRatioUnverified.reason, FILTER_REASONS.RATIO);
 
   const goodRatio = evaluateTweet(
     {
@@ -118,7 +118,7 @@ test("unverified + following > followers rule hides unverified negative ratio an
   );
   assert.equal(goodRatio.hide, false);
 
-  const verifiedExemptByGraphQL = evaluateTweet(
+  const verifiedBadRatioByGraphQL = evaluateTweet(
     {
       authorHandle: "verified_ratio",
       text: "Hello",
@@ -127,18 +127,48 @@ test("unverified + following > followers rule hides unverified negative ratio an
     },
     cfg
   );
-  assert.equal(verifiedExemptByGraphQL.hide, false);
+  assert.equal(verifiedBadRatioByGraphQL.hide, true);
+  assert.equal(verifiedBadRatioByGraphQL.reason, FILTER_REASONS.RATIO);
 
-  const verifiedExemptByDom = evaluateTweet(
+  const verifiedBadRatioByDom = evaluateTweet(
     {
       authorHandle: "verified_dom",
       text: "Hello",
       domVerified: true,
-      profile: { followersCount: 200, followingCount: 900, isVerified: false },
+      profile: { followersCount: 200, followingCount: 900, isVerified: true },
     },
     cfg
   );
-  assert.equal(verifiedExemptByDom.hide, false);
+  assert.equal(verifiedBadRatioByDom.hide, true);
+  assert.equal(verifiedBadRatioByDom.reason, FILTER_REASONS.RATIO);
+
+  const verifiedGoodRatio = evaluateTweet(
+    {
+      authorHandle: "verified_healthy",
+      text: "Hello",
+      domVerified: true,
+      profile: { followersCount: 900, followingCount: 200, isVerified: true },
+    },
+    cfg
+  );
+  assert.equal(verifiedGoodRatio.hide, false);
+
+  // Disabling rule preserves verified and unverified accounts with negative ratio
+  const disabledCfg = makeConfig({
+    settings: { hideUnverifiedFollowingGtFollowers: false },
+  });
+  assert.equal(
+    evaluateTweet(
+      {
+        authorHandle: "verified_ratio",
+        text: "Hello",
+        domVerified: true,
+        profile: { followersCount: 500, followingCount: 2500, isVerified: true },
+      },
+      disabledCfg
+    ).hide,
+    false
+  );
 
   // Unknown counts must never false-positive
   const unknownCounts = evaluateTweet(

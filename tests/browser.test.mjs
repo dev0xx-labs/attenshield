@@ -155,7 +155,7 @@ function buildMockHtml() {
       </article>
     </div>
 
-    <!-- 2. Verified low followers + bad ratio -> VISIBLE (exempt) -->
+    <!-- 2. Verified low followers (< 400) with healthy ratio -> VISIBLE (Low Followers stays unverified-only) -->
     <div data-testid="cellInnerDiv" id="cell-verified">
       <article data-testid="tweet" id="tweet-verified-low" data-tweet-id="1002">
         <div data-testid="User-Name">
@@ -165,6 +165,19 @@ function buildMockHtml() {
         </div>
         <div data-testid="tweetText">Just opened a new account for our open-source project.</div>
         <a href="/verified_dev/status/1002">2m</a>
+      </article>
+    </div>
+
+    <!-- 2b. Verified account with following > followers -> HIDDEN (ratio applies to verified too) -->
+    <div data-testid="cellInnerDiv" id="cell-verified-bad-ratio">
+      <article data-testid="tweet" id="tweet-verified-bad-ratio" data-tweet-id="1011">
+        <div data-testid="User-Name">
+          <a href="/verified_ratio_guy"><span>Verified Ratio Guy</span></a>
+          <svg data-testid="icon-verified" width="16" height="16"></svg>
+          <span>@verified_ratio_guy</span>
+        </div>
+        <div data-testid="tweetText">Follow for follow verified engagement farm.</div>
+        <a href="/verified_ratio_guy/status/1011">2m</a>
       </article>
     </div>
 
@@ -344,8 +357,38 @@ function buildMockGraphQLPayload() {
                                   screen_name: "verified_dev",
                                   name: "Verified Dev",
                                   followers_count: 120,
-                                  friends_count: 900,
+                                  friends_count: 40,
                                   verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: true,
+                                core: {
+                                  screen_name: "verified_ratio_guy",
+                                  name: "Verified Ratio Guy",
+                                },
+                                relationship_counts: {
+                                  followers: 500,
+                                  following: 1800,
+                                },
+                                verification: {
+                                  verified: true,
+                                  verified_type: "Blue",
                                 },
                               },
                             },
@@ -919,13 +962,14 @@ async function run() {
     });
     await client.send("Runtime.enable", {}, pageSid);
 
-    // Wait for GraphQL interception + content script evaluation to hide all 6 target tweets
+    // Wait for GraphQL interception + content script evaluation to hide all 7 target tweets
     const tweetStates = await waitFor(async () => {
       const states = await client.evaluate(
         `(() => {
           const ids = [
             "tweet-normal-human",
             "tweet-verified-low",
+            "tweet-verified-bad-ratio",
             "tweet-blocked-handle",
             "tweet-blocked-name",
             "tweet-bad-ratio",
@@ -950,6 +994,7 @@ async function run() {
       );
       if (
         states["tweet-bad-ratio"].hidden === "hard" &&
+        states["tweet-verified-bad-ratio"].hidden === "hard" &&
         states["tweet-low-followers"].hidden === "hard" &&
         states["tweet-quickblock-target"].hasQuickBlockBtn
       ) {
@@ -958,13 +1003,15 @@ async function run() {
       return null;
     }, 8000);
 
-    // Assert visible tweets remain untouched
+    // Assert visible tweets remain untouched (verified low followers with healthy ratio stays visible)
     assert.equal(tweetStates["tweet-normal-human"].hidden, null);
     assert.equal(tweetStates["tweet-verified-low"].hidden, null);
     assert.equal(tweetStates["tweet-normal-photo"].hidden, null);
     assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
 
     // Assert every filter rule hid its exact target tweet with exact reason
+    assert.equal(tweetStates["tweet-verified-bad-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-verified-bad-ratio"].reason, "ratio");
     assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
     assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
     assert.equal(tweetStates["tweet-blocked-name"].hidden, "hard");
@@ -979,7 +1026,7 @@ async function run() {
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
-      "[PASS] MAIN-world GraphQL interceptor + content script hid all 6 target tweets and preserved all 4 clean/verified tweets"
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 7 target tweets (including verified bad-ratio) and preserved all 4 clean/verified-low-followers tweets"
     );
 
     // 2C. Click quick-block button on tweet-quickblock-target
@@ -1006,7 +1053,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 7 &&
+        d?.lastStats?.total === 8 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1014,10 +1061,10 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 7);
+    assert.equal(storageAfterQuickBlock.lastStats.total, 8);
     assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
       blocklist: 3,
-      ratio: 1,
+      ratio: 2,
       low_followers: 1,
       weird_symbols: 1,
       image_symbols: 1,
@@ -1027,7 +1074,7 @@ async function run() {
         storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
     );
     console.log(
-      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (7 hidden)"
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (8 hidden)"
     );
 
     // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
@@ -1049,15 +1096,15 @@ async function run() {
     }, 5000);
     assert.match(placeholderCheck, /X Shield · Ratio · @ratio_bot/);
 
-    // Verify popup live stats DOM reflects 7 hidden
+    // Verify popup live stats DOM reflects 8 hidden
     const popupTotal = await waitFor(async () => {
       const val = await client.evaluate(
         `document.getElementById("statTotal").textContent`,
         popupSid
       );
-      return val === "7" ? val : null;
+      return val === "8" ? val : null;
     }, 5000);
-    assert.equal(popupTotal, "7");
+    assert.equal(popupTotal, "8");
 
     assert.equal(
       client.consoleErrors.length,

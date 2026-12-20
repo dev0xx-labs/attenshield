@@ -12,7 +12,7 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
   - Subtle in-feed quick-block shield button on every tweet for one-click blocking & hiding.
   - Searchable popup UI with batch add, remove, and JSON backup import/export.
 - **Configurable AI-Slop Filters** (all enabled by default, toggleable in popup)
-  - **Unverified + Following > Followers**: Hides tweets from unverified accounts with a negative follow ratio.
+  - **Following > Followers**: Hides tweets from any account (verified or unverified) with a negative follow ratio.
   - **Unverified + Low Followers**: Hides tweets from unverified accounts below a configurable follower threshold (default `400`).
   - **Weird Symbols & Fancy Unicode**: Detects Mathematical Alphanumeric fancy fonts (`U+1D400–U+1D7FF`), enclosed alphanumerics & keycap bullets, combining-mark/zalgo spam, box-drawing/block art, decorative arrow/dingbat/emoji-bullet spam in tweet text or author display names (with configurable threshold).
   - **Image Posts + Weird Symbols**: Stricter symbol sensitivity on tweets with attached media/cards (`tweetPhoto`, `card.wrapper`, `pbs.twimg.com/media`) and image alt-text while preserving normal human photos and casual emojis.

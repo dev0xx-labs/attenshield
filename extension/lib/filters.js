@@ -365,10 +365,9 @@
         ? profile.followingCount
         : null;
 
-    // 2. Unverified + Following > Followers
+    // 2. Following > Followers (applies to any account, verified or unverified)
     if (
       settings.hideUnverifiedFollowingGtFollowers &&
-      !isVerified &&
       followersCount !== null &&
       followingCount !== null &&
       followingCount > followersCount
@@ -376,11 +375,11 @@
       return {
         hide: true,
         reason: FILTER_REASONS.RATIO,
-        detail: `Unverified (${followingCount} following > ${followersCount} followers)`,
+        detail: `${followingCount} following > ${followersCount} followers`,
       };
     }
 
-    // 3. Unverified + Low Followers
+    // 3. Unverified + Low Followers (stays unverified-only)
     if (
       settings.hideUnverifiedLowFollowers &&
       !isVerified &&
