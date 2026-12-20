@@ -1,0 +1,16 @@
+{
+  "name": "x-shield",
+  "version": "1.0.0",
+  "description": "Zero-auth, zero-backend local attention protection layer for X (Twitter).",
+  "private": true,
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "build": "node scripts/validate-extension.mjs",
+    "test:unit": "node --test tests/filters.test.mjs tests/graphql.test.mjs tests/storage.test.mjs",
+    "test:browser": "node tests/browser.test.mjs",
+    "test": "npm run test:unit && npm run test:browser"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

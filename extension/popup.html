@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>X Shield</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+          <path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-row">
+          <h1>X Shield</h1>
+          <span class="status-pill" id="statusPill">ACTIVE</span>
+        </div>
+        <div class="brand-sub">Local attention protection</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="icon-btn" id="sidePanelBtn" title="Toggle side panel mode" aria-label="Toggle side panel mode">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16h-5V5h5v14z"/>
+        </svg>
+      </button>
+      <label class="toggle" title="Enable or pause X Shield">
+        <input type="checkbox" id="masterEnabled" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </header>
+
+  <section class="stats-bar" aria-label="Hidden tweet statistics">
+    <div class="stats-total">
+      <span class="stats-total-val mono" id="statTotal">0</span>
+      <span class="stats-total-label">hidden on page</span>
+    </div>
+    <div class="stats-breakdown">
+      <div class="stat-pill" title="Hidden by manual blocklist">
+        <span class="stat-pill-k">Block</span>
+        <span class="stat-pill-v mono" id="statBlocklist">0</span>
+      </div>
+      <div class="stat-pill" title="Unverified with following > followers">
+        <span class="stat-pill-k">Ratio</span>
+        <span class="stat-pill-v mono" id="statRatio">0</span>
+      </div>
+      <div class="stat-pill" title="Unverified below follower threshold">
+        <span class="stat-pill-k">Low Flw</span>
+        <span class="stat-pill-v mono" id="statLowFollowers">0</span>
+      </div>
+      <div class="stat-pill" title="Weird symbols or fancy Unicode">
+        <span class="stat-pill-k">Symbols</span>
+        <span class="stat-pill-v mono" id="statWeirdSymbols">0</span>
+      </div>
+      <div class="stat-pill" title="Image posts with weird symbols">
+        <span class="stat-pill-k">Img+Sym</span>
+        <span class="stat-pill-v mono" id="statImageSymbols">0</span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab active" id="tabFilters" role="tab" aria-selected="true" data-tab="filters">
+      Filters
+    </button>
+    <button type="button" class="tab" id="tabBlocklist" role="tab" aria-selected="false" data-tab="blocklist">
+      Blocklist <span class="tab-count mono" id="blocklistTotalCount">0</span>
+    </button>
+  </nav>
+
+  <main class="panel-wrap">
+    <!-- FILTERS PANEL -->
+    <section class="panel active" id="panelFilters" role="tabpanel">
+      <div class="card-list">
+        <div class="rule-card">
+          <div class="rule-info">
+            <div class="rule-title">Unverified · Following &gt; Followers</div>
+            <div class="rule-desc">Hide unverified accounts with a negative follow ratio</div>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideRatio" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="rule-card">
+          <div class="rule-info">
+            <div class="rule-title">Unverified · Low Followers</div>
+            <div class="rule-desc">Hide unverified accounts below threshold</div>
+            <div class="rule-param">
+              <label for="minFollowers">Min followers</label>
+              <input type="number" id="minFollowers" class="num-input mono" min="0" max="10000000" step="50" value="400" />
+            </div>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideLowFollowers" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="rule-card">
+          <div class="rule-info">
+            <div class="rule-title">Weird Symbols &amp; Fancy Unicode</div>
+            <div class="rule-desc">Fake Unicode fonts, zalgo, box art, and symbol-spam posts or names</div>
+            <div class="rule-param">
+              <label for="symbolsThreshold">Sensitivity score</label>
+              <input type="number" id="symbolsThreshold" class="num-input mono" min="1" max="15" step="1" value="3" />
+            </div>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideWeirdSymbols" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="rule-card">
+          <div class="rule-info">
+            <div class="rule-title">Image Posts + Weird Symbols</div>
+            <div class="rule-desc">Stricter symbol filter on media/card posts &amp; alt text</div>
+            <div class="rule-param">
+              <label for="imageSymbolsThreshold">Media score</label>
+              <input type="number" id="imageSymbolsThreshold" class="num-input mono" min="1" max="10" step="1" value="2" />
+            </div>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideImageSymbols" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="mode-row">
+        <div class="mode-label">Hide Mode</div>
+        <div class="segmented" role="group" aria-label="Hide mode">
+          <button type="button" class="seg-btn active" id="modeHard" data-mode="hard">Hard Hide</button>
+          <button type="button" class="seg-btn" id="modePlaceholder" data-mode="placeholder">Collapsed Peek</button>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div class="cache-meta">
+          <span class="mono" id="cacheCount">0</span> cached profiles
+          <button type="button" class="link-btn" id="clearCacheBtn">Clear</button>
+        </div>
+        <button type="button" class="ghost-btn" id="resetDefaultsBtn">Reset Defaults</button>
+      </div>
+    </section>
+
+    <!-- BLOCKLIST PANEL -->
+    <section class="panel" id="panelBlocklist" role="tabpanel">
+      <div class="segmented blocklist-subtabs" role="group" aria-label="Blocklist type">
+        <button type="button" class="seg-btn active" id="subTabHandles" data-subtab="handles">
+          Handles <span class="mono" id="handlesCount">0</span>
+        </button>
+        <button type="button" class="seg-btn" id="subTabNames" data-subtab="names">
+          Display Names <span class="mono" id="namesCount">0</span>
+        </button>
+      </div>
+
+      <div class="input-row">
+        <input type="text" id="blockInput" class="text-input mono" placeholder="@handle1, @handle2" autocomplete="off" spellcheck="false" />
+        <button type="button" class="primary-btn" id="addBlockBtn">Add</button>
+      </div>
+
+      <div class="search-row">
+        <input type="search" id="blockSearch" class="text-input search-input" placeholder="Search blocked handles..." autocomplete="off" spellcheck="false" />
+      </div>
+
+      <div class="chips-box" id="blockList" aria-live="polite"></div>
+
+      <div class="panel-footer backup-row">
+        <div class="backup-actions">
+          <button type="button" class="ghost-btn" id="exportBtn">Export JSON</button>
+          <button type="button" class="ghost-btn" id="importBtn">Import JSON</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden />
+        </div>
+        <button type="button" class="ghost-btn danger-btn" id="clearListBtn" title="Clear current blocklist">Clear</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="lib/defaults.js"></script>
+  <script src="lib/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

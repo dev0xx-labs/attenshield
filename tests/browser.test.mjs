@@ -1,0 +1,923 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROD_EXT_DIR = path.resolve(__dirname, "../extension");
+
+function findChromiumBinary() {
+  const candidates = [
+    path.join(
+      os.homedir(),
+      ".cache/ms-playwright/chromium-1148/chrome-linux/chrome"
+    ),
+    "/snap/bin/chromium",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ];
+  for (const bin of candidates) {
+    if (fs.existsSync(bin)) return bin;
+  }
+  throw new Error("No Chromium binary found for extension verification.");
+}
+
+function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dst, entry.name);
+    if (entry.isDirectory()) copyDir(s, d);
+    else fs.copyFileSync(s, d);
+  }
+}
+
+class CDPClient {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.ws = null;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.events = [];
+    this.consoleErrors = [];
+  }
+
+  async connect() {
+    this.ws = new WebSocket(this.wsUrl);
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener("open", resolve, { once: true });
+      this.ws.addEventListener("error", reject, { once: true });
+    });
+    this.ws.addEventListener("message", (evt) => {
+      const msg = JSON.parse(String(evt.data));
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else resolve(msg.result);
+      } else if (msg.method) {
+        this.events.push(msg);
+        if (msg.method === "Runtime.exceptionThrown") {
+          this.consoleErrors.push(
+            msg.params?.exceptionDetails?.exception?.description ||
+              msg.params?.exceptionDetails?.text ||
+              "Runtime exception"
+          );
+        } else if (
+          msg.method === "Runtime.consoleAPICalled" &&
+          msg.params?.type === "error"
+        ) {
+          const args = (msg.params.args || []).map((a) => a.value || a.description || "").join(" ");
+          this.consoleErrors.push(args);
+        }
+      }
+    });
+  }
+
+  send(method, params = {}, sessionId = undefined) {
+    const id = this.nextId++;
+    const payload = { id, method, params };
+    if (sessionId) payload.sessionId = sessionId;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify(payload));
+    });
+  }
+
+  async evaluate(expression, sessionId = undefined) {
+    const res = await this.send(
+      "Runtime.evaluate",
+      {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+      sessionId
+    );
+    if (res.exceptionDetails) {
+      throw new Error(
+        res.exceptionDetails.exception?.description ||
+          res.exceptionDetails.text ||
+          "Evaluate error"
+      );
+    }
+    return res.result?.value;
+  }
+
+  close() {
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch (_) {}
+    }
+  }
+}
+
+async function waitFor(fn, timeoutMs = 10000, intervalMs = 120) {
+  const start = Date.now();
+  let lastErr;
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const val = await fn();
+      if (val) return val;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  throw new Error(
+    `Timed out after ${timeoutMs}ms${lastErr ? `: ${lastErr.message}` : ""}`
+  );
+}
+
+function buildMockHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Local Mock Timeline (Not X)</title>
+</head>
+<body>
+  <main id="timeline">
+    <!-- 1. Normal human (1200 followers, 300 following) -> VISIBLE -->
+    <div data-testid="cellInnerDiv" id="cell-normal">
+      <article data-testid="tweet" id="tweet-normal-human" data-tweet-id="1001">
+        <div data-testid="User-Name">
+          <a href="/normal_human"><span>Normal Human</span></a>
+          <span>@normal_human</span>
+        </div>
+        <div data-testid="tweetText">Debugging a Rust lifetime error with coffee this morning.</div>
+        <a href="/normal_human/status/1001">1m</a>
+      </article>
+    </div>
+
+    <!-- 2. Verified low followers + bad ratio -> VISIBLE (exempt) -->
+    <div data-testid="cellInnerDiv" id="cell-verified">
+      <article data-testid="tweet" id="tweet-verified-low" data-tweet-id="1002">
+        <div data-testid="User-Name">
+          <a href="/verified_dev"><span>Verified Dev</span></a>
+          <svg data-testid="icon-verified" width="16" height="16"></svg>
+          <span>@verified_dev</span>
+        </div>
+        <div data-testid="tweetText">Just opened a new account for our open-source project.</div>
+        <a href="/verified_dev/status/1002">2m</a>
+      </article>
+    </div>
+
+    <!-- 3. Manually blocked handle -> HIDDEN (blocklist) -->
+    <div data-testid="cellInnerDiv" id="cell-blocked-handle">
+      <article data-testid="tweet" id="tweet-blocked-handle" data-tweet-id="1003">
+        <div data-testid="User-Name">
+          <a href="/manual_blocked"><span>Friendly Name</span></a>
+          <span>@manual_blocked</span>
+        </div>
+        <div data-testid="tweetText">Regular text from a manually blocked handle.</div>
+        <a href="/manual_blocked/status/1003">3m</a>
+      </article>
+    </div>
+
+    <!-- 4. Manually blocked display name -> HIDDEN (blocklist) -->
+    <div data-testid="cellInnerDiv" id="cell-blocked-name">
+      <article data-testid="tweet" id="tweet-blocked-name" data-tweet-id="1004">
+        <div data-testid="User-Name">
+          <a href="/random_handle_4"><span>John | AI Alpha Insider</span></a>
+          <span>@random_handle_4</span>
+        </div>
+        <div data-testid="tweetText">Regular text from a blocked display name.</div>
+        <a href="/random_handle_4/status/1004">4m</a>
+      </article>
+    </div>
+
+    <!-- 5. Unverified + following > followers (GraphQL) -> HIDDEN (ratio) -->
+    <div data-testid="cellInnerDiv" id="cell-bad-ratio">
+      <article data-testid="tweet" id="tweet-bad-ratio" data-tweet-id="1005">
+        <div data-testid="User-Name">
+          <a href="/ratio_bot"><span>Reply Bot</span></a>
+          <span>@ratio_bot</span>
+        </div>
+        <div data-testid="tweetText">So true!! Totally agree with this take.</div>
+        <a href="/ratio_bot/status/1005">5m</a>
+      </article>
+    </div>
+
+    <!-- 6. Unverified + < 400 followers (GraphQL) -> HIDDEN (low_followers) -->
+    <div data-testid="cellInnerDiv" id="cell-low-followers">
+      <article data-testid="tweet" id="tweet-low-followers" data-tweet-id="1006">
+        <div data-testid="User-Name">
+          <a href="/tiny_unverified"><span>New Account</span></a>
+          <span>@tiny_unverified</span>
+        </div>
+        <div data-testid="tweetText">Hello everyone on the timeline.</div>
+        <a href="/tiny_unverified/status/1006">6m</a>
+      </article>
+    </div>
+
+    <!-- 7. Weird symbols + fancy Unicode + Twemoji img alt -> HIDDEN (weird_symbols) -->
+    <div data-testid="cellInnerDiv" id="cell-weird-symbols">
+      <article data-testid="tweet" id="tweet-weird-symbols" data-tweet-id="1007">
+        <div data-testid="User-Name">
+          <a href="/slop_writer"><span>Growth Writer</span></a>
+          <span>@slop_writer</span>
+        </div>
+        <div data-testid="tweetText">
+          𝐓𝐡𝐢𝐬 𝐀𝐈 𝐰𝐨𝐫𝐤𝐟𝐥𝐨𝐰 𝐜𝐡𝐚𝐧𝐠𝐞𝐝 𝐞𝐯𝐞𝐫𝐲𝐭𝐡𝐢𝐧𝐠
+          <img alt="🚀" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+          <img alt="👇" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        </div>
+        <a href="/slop_writer/status/1007">7m</a>
+      </article>
+    </div>
+
+    <!-- 8. Image post with weird symbols -> HIDDEN (image_symbols) -->
+    <div data-testid="cellInnerDiv" id="cell-image-symbols">
+      <article data-testid="tweet" id="tweet-image-symbols" data-tweet-id="1008">
+        <div data-testid="User-Name">
+          <a href="/slop_img_poster"><span>AI Visuals</span></a>
+          <span>@slop_img_poster</span>
+        </div>
+        <div data-testid="tweetText">
+          <img alt="🚨" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+          5 prompts to replace your agency
+          <img alt="👇" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        </div>
+        <div data-testid="tweetPhoto">
+          <img alt="Image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        </div>
+        <a href="/slop_img_poster/status/1008">8m</a>
+      </article>
+    </div>
+
+    <!-- 9. Normal human photo with casual emoji -> VISIBLE -->
+    <div data-testid="cellInnerDiv" id="cell-normal-photo">
+      <article data-testid="tweet" id="tweet-normal-photo" data-tweet-id="1009">
+        <div data-testid="User-Name">
+          <a href="/hiker_maya"><span>Maya</span></a>
+          <span>@hiker_maya</span>
+        </div>
+        <div data-testid="tweetText">
+          Morning trail view before the fog cleared
+          <img alt="🏔️" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        </div>
+        <div data-testid="tweetPhoto">
+          <img alt="Mountain trail at sunrise" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" />
+        </div>
+        <a href="/hiker_maya/status/1009">9m</a>
+      </article>
+    </div>
+
+    <!-- 10. Quick-block button target -> VISIBLE initially, HIDDEN after clicking .xs-block-btn -->
+    <div data-testid="cellInnerDiv" id="cell-quickblock">
+      <article data-testid="tweet" id="tweet-quickblock-target" data-tweet-id="1010">
+        <div data-testid="User-Name">
+          <a href="/annoying_reply_guy"><span>Annoying Guy</span></a>
+          <span>@annoying_reply_guy</span>
+        </div>
+        <div data-testid="tweetText">Have you considered buying my course?</div>
+        <a href="/annoying_reply_guy/status/1010">10m</a>
+      </article>
+    </div>
+  </main>
+
+  <script>
+    window.__mockGraphqlLoaded = false;
+    fetch("/i/api/graphql/HomeTimeline?variables=%7B%7D")
+      .then((r) => r.json())
+      .then((data) => {
+        window.__mockGraphqlLoaded = Boolean(data && data.data);
+      });
+  </script>
+</body>
+</html>`;
+}
+
+function buildMockGraphQLPayload() {
+  return {
+    data: {
+      home: {
+        home_timeline_urt: {
+          instructions: [
+            {
+              type: "TimelineAddEntries",
+              entries: [
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "normal_human",
+                                  name: "Normal Human",
+                                },
+                                legacy: {
+                                  followers_count: 1200,
+                                  friends_count: 300,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: true,
+                                legacy: {
+                                  screen_name: "verified_dev",
+                                  name: "Verified Dev",
+                                  followers_count: 120,
+                                  friends_count: 900,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "ratio_bot",
+                                  name: "Reply Bot",
+                                },
+                                legacy: {
+                                  followers_count: 600,
+                                  friends_count: 2400,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                legacy: {
+                                  screen_name: "tiny_unverified",
+                                  name: "New Account",
+                                  followers_count: 150,
+                                  friends_count: 40,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "slop_writer",
+                                  name: "Growth Writer",
+                                },
+                                legacy: {
+                                  followers_count: 5000,
+                                  friends_count: 400,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "slop_img_poster",
+                                  name: "AI Visuals",
+                                },
+                                legacy: {
+                                  followers_count: 2500,
+                                  friends_count: 300,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "hiker_maya",
+                                  name: "Maya",
+                                },
+                                legacy: {
+                                  followers_count: 950,
+                                  friends_count: 410,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "annoying_reply_guy",
+                                  name: "Annoying Guy",
+                                },
+                                legacy: {
+                                  followers_count: 1400,
+                                  friends_count: 200,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  };
+}
+
+async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
+  const proc = spawn(
+    chromiumBin,
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--user-data-dir=${userDataDir}`,
+      `--disable-extensions-except=${extDir}`,
+      `--load-extension=${extDir}`,
+      "--remote-debugging-port=0",
+      "about:blank",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+
+  let stderrBuf = "";
+  proc.stderr.on("data", (d) => {
+    stderrBuf += d.toString();
+  });
+
+  const wsUrl = await waitFor(() => {
+    const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+    return m ? m[1] : null;
+  }, 15000);
+
+  const client = new CDPClient(wsUrl);
+  await client.connect();
+
+  // Find loaded extension ID from service worker target
+  const extId = await waitFor(async () => {
+    const { targetInfos } = await client.send("Target.getTargets");
+    for (const t of targetInfos) {
+      const m = (t.url || "").match(/^chrome-extension:\/\/([a-z]{32})\//);
+      if (m) return m[1];
+    }
+    return null;
+  }, 10000);
+
+  return { proc, client, extId };
+}
+
+async function run() {
+  const chromiumBin = findChromiumBinary();
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "x-shield-e2e-"));
+  const prodProfileDir = path.join(tmpRoot, "profile-prod");
+  const mockProfileDir = path.join(tmpRoot, "profile-mock");
+  const mockExtDir = path.join(tmpRoot, "ext-mock");
+
+  // Local mock HTTP server (strictly 127.0.0.1, NEVER x.com)
+  const server = http.createServer((req, res) => {
+    if (req.url && req.url.startsWith("/i/api/graphql/HomeTimeline")) {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(buildMockGraphQLPayload()));
+      return;
+    }
+    if (req.url === "/mock-timeline.html") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(buildMockHtml());
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const mockUrl = `http://127.0.0.1:${port}/mock-timeline.html`;
+
+  let prodBrowser = null;
+  let mockBrowser = null;
+
+  try {
+    // --- PHASE 1: Verify unmodified production extension loads cleanly ---
+    prodBrowser = await launchChromiumWithExtension(
+      chromiumBin,
+      PROD_EXT_DIR,
+      prodProfileDir
+    );
+    const { targetId: prodPopupTarget } = await prodBrowser.client.send(
+      "Target.createTarget",
+      { url: `chrome-extension://${prodBrowser.extId}/popup.html` }
+    );
+    const { sessionId: prodPopupSid } = await prodBrowser.client.send(
+      "Target.attachToTarget",
+      { targetId: prodPopupTarget, flatten: true }
+    );
+    await prodBrowser.client.send("Runtime.enable", {}, prodPopupSid);
+
+    const prodTitle = await waitFor(
+      () =>
+        prodBrowser.client.evaluate(
+          `document.querySelector("h1") && document.querySelector("h1").textContent`,
+          prodPopupSid
+        ),
+      5000
+    );
+    assert.equal(prodTitle, "X Shield");
+    assert.equal(
+      prodBrowser.client.consoleErrors.length,
+      0,
+      `Production extension console errors: ${prodBrowser.client.consoleErrors.join("; ")}`
+    );
+    console.log(
+      `[PASS] Unmodified production extension loaded cleanly (id=${prodBrowser.extId}, zero console errors)`
+    );
+
+    prodBrowser.client.close();
+    prodBrowser.proc.kill("SIGTERM");
+    prodBrowser = null;
+
+    // --- PHASE 2: Full E2E mock-DOM + GraphQL fetch + popup persistence + quick-block ---
+    copyDir(PROD_EXT_DIR, mockExtDir);
+    const mockManifestPath = path.join(mockExtDir, "manifest.json");
+    const mockManifest = JSON.parse(fs.readFileSync(mockManifestPath, "utf8"));
+    for (const cs of mockManifest.content_scripts) {
+      cs.matches.push("http://127.0.0.1/*");
+    }
+    fs.writeFileSync(mockManifestPath, JSON.stringify(mockManifest, null, 2));
+
+    mockBrowser = await launchChromiumWithExtension(
+      chromiumBin,
+      mockExtDir,
+      mockProfileDir
+    );
+    const { client, extId } = mockBrowser;
+
+    // 2A. Open popup.html, add blocked handle + blocked name, edit threshold, reload & verify persistence
+    const { targetId: popupTargetId } = await client.send("Target.createTarget", {
+      url: `chrome-extension://${extId}/popup.html`,
+    });
+    const { sessionId: popupSid } = await client.send("Target.attachToTarget", {
+      targetId: popupTargetId,
+      flatten: true,
+    });
+    await client.send("Runtime.enable", {}, popupSid);
+    await client.send("Page.enable", {}, popupSid);
+
+    await waitFor(
+      () => client.evaluate(`document.body && document.body.dataset.xsReady === "true"`, popupSid),
+      5000
+    );
+
+    // Edit threshold to 450, then back to 400 after reload check
+    await client.evaluate(
+      `(() => {
+        const inp = document.getElementById("minFollowers");
+        inp.value = "450";
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+
+        document.getElementById("tabBlocklist").click();
+        const blockInput = document.getElementById("blockInput");
+        blockInput.value = "@Manual_Blocked";
+        document.getElementById("addBlockBtn").click();
+
+        document.getElementById("subTabNames").click();
+        blockInput.value = "AI Alpha";
+        document.getElementById("addBlockBtn").click();
+      })()`,
+      popupSid
+    );
+
+    await waitFor(async () => {
+      const saved = await client.evaluate(
+        `new Promise(r => chrome.storage.local.get(["settings","blockedHandles","blockedNames"], r))`,
+        popupSid
+      );
+      return (
+        saved?.settings?.minFollowersUnverified === 450 &&
+        saved?.blockedHandles?.includes("manual_blocked") &&
+        saved?.blockedNames?.includes("AI Alpha")
+      );
+    }, 5000);
+
+    // Reload popup and verify persistence
+    await client.send("Page.reload", {}, popupSid);
+    const persisted = await waitFor(
+      () =>
+        client.evaluate(
+          `(() => {
+            const minEl = document.getElementById("minFollowers");
+            const countEl = document.getElementById("blocklistTotalCount");
+            if (!minEl || !countEl) return null;
+            if (minEl.value === "450" && countEl.textContent === "2") {
+              return { minFollowers: minEl.value, blocklistCount: countEl.textContent };
+            }
+            return null;
+          })()`,
+          popupSid
+        ),
+      5000
+    );
+    assert.deepEqual(persisted, { minFollowers: "450", blocklistCount: "2" });
+
+    // Restore threshold to default 400
+    await client.evaluate(
+      `(() => {
+        const inp = document.getElementById("minFollowers");
+        inp.value = "400";
+        inp.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`,
+      popupSid
+    );
+    console.log("[PASS] Popup UI renders, edits settings/blocklist, and persists across reload");
+
+    // 2B. Open local mock X timeline page (127.0.0.1)
+    const { targetId: pageTargetId } = await client.send("Target.createTarget", {
+      url: mockUrl,
+    });
+    const { sessionId: pageSid } = await client.send("Target.attachToTarget", {
+      targetId: pageTargetId,
+      flatten: true,
+    });
+    await client.send("Runtime.enable", {}, pageSid);
+
+    // Wait for GraphQL interception + content script evaluation to hide all 6 target tweets
+    const tweetStates = await waitFor(async () => {
+      const states = await client.evaluate(
+        `(() => {
+          const ids = [
+            "tweet-normal-human",
+            "tweet-verified-low",
+            "tweet-blocked-handle",
+            "tweet-blocked-name",
+            "tweet-bad-ratio",
+            "tweet-low-followers",
+            "tweet-weird-symbols",
+            "tweet-image-symbols",
+            "tweet-normal-photo",
+            "tweet-quickblock-target",
+          ];
+          const map = {};
+          for (const id of ids) {
+            const el = document.getElementById(id);
+            map[id] = {
+              hidden: el.getAttribute("data-xs-hidden"),
+              reason: el.getAttribute("data-xs-reason"),
+              hasQuickBlockBtn: Boolean(el.querySelector(".xs-block-btn")),
+            };
+          }
+          return map;
+        })()`,
+        pageSid
+      );
+      if (
+        states["tweet-bad-ratio"].hidden === "hard" &&
+        states["tweet-low-followers"].hidden === "hard" &&
+        states["tweet-quickblock-target"].hasQuickBlockBtn
+      ) {
+        return states;
+      }
+      return null;
+    }, 8000);
+
+    // Assert visible tweets remain untouched
+    assert.equal(tweetStates["tweet-normal-human"].hidden, null);
+    assert.equal(tweetStates["tweet-verified-low"].hidden, null);
+    assert.equal(tweetStates["tweet-normal-photo"].hidden, null);
+    assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
+
+    // Assert every filter rule hid its exact target tweet with exact reason
+    assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
+    assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
+    assert.equal(tweetStates["tweet-blocked-name"].hidden, "hard");
+    assert.equal(tweetStates["tweet-blocked-name"].reason, "blocklist");
+    assert.equal(tweetStates["tweet-bad-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bad-ratio"].reason, "ratio");
+    assert.equal(tweetStates["tweet-low-followers"].hidden, "hard");
+    assert.equal(tweetStates["tweet-low-followers"].reason, "low_followers");
+    assert.equal(tweetStates["tweet-weird-symbols"].hidden, "hard");
+    assert.equal(tweetStates["tweet-weird-symbols"].reason, "weird_symbols");
+    assert.equal(tweetStates["tweet-image-symbols"].hidden, "hard");
+    assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
+
+    console.log(
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 6 target tweets and preserved all 4 clean/verified tweets"
+    );
+
+    // 2C. Click quick-block button on tweet-quickblock-target
+    await client.evaluate(
+      `document.querySelector("#tweet-quickblock-target .xs-block-btn").click()`,
+      pageSid
+    );
+
+    await waitFor(async () => {
+      const st = await client.evaluate(
+        `(() => {
+          const el = document.getElementById("tweet-quickblock-target");
+          return { hidden: el.getAttribute("data-xs-hidden"), reason: el.getAttribute("data-xs-reason") };
+        })()`,
+        pageSid
+      );
+      return st.hidden === "hard" && st.reason === "blocklist";
+    }, 5000);
+
+    const storageAfterQuickBlock = await waitFor(async () => {
+      const d = await client.evaluate(
+        `new Promise(r => chrome.storage.local.get(["blockedHandles", "lastStats", "userCache"], r))`,
+        popupSid
+      );
+      if (
+        d?.blockedHandles?.includes("annoying_reply_guy") &&
+        d?.lastStats?.total === 7 &&
+        d?.userCache?.ratio_bot?.followingCount === 2400
+      ) {
+        return d;
+      }
+      return null;
+    }, 5000);
+
+    assert.equal(storageAfterQuickBlock.lastStats.total, 7);
+    assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
+      blocklist: 3,
+      ratio: 1,
+      low_followers: 1,
+      weird_symbols: 1,
+      image_symbols: 1,
+    });
+    assert.ok(
+      storageAfterQuickBlock.userCache &&
+        storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
+    );
+    console.log(
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (7 hidden)"
+    );
+
+    // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
+    await client.evaluate(
+      `document.getElementById("modePlaceholder").click()`,
+      popupSid
+    );
+
+    const placeholderCheck = await waitFor(async () => {
+      const res = await client.evaluate(
+        `(() => {
+          const el = document.getElementById("tweet-bad-ratio");
+          const bar = el.querySelector(".xs-placeholder-bar");
+          return el.getAttribute("data-xs-hidden") === "placeholder" && bar ? bar.textContent : null;
+        })()`,
+        pageSid
+      );
+      return res;
+    }, 5000);
+    assert.match(placeholderCheck, /X Shield · Ratio · @ratio_bot/);
+
+    // Verify popup live stats DOM reflects 7 hidden
+    const popupTotal = await waitFor(async () => {
+      const val = await client.evaluate(
+        `document.getElementById("statTotal").textContent`,
+        popupSid
+      );
+      return val === "7" ? val : null;
+    }, 5000);
+    assert.equal(popupTotal, "7");
+
+    assert.equal(
+      client.consoleErrors.length,
+      0,
+      `Console errors detected: ${client.consoleErrors.join("; ")}`
+    );
+    console.log(
+      "[PASS] Live mode switching (Hard Hide <-> Collapsed Peek) and popup live stats verified with zero console errors"
+    );
+  } finally {
+    const closeBrowser = async (b) => {
+      if (!b) return;
+      b.client.close();
+      if (b.proc.exitCode === null) {
+        b.proc.kill("SIGTERM");
+        await new Promise((resolve) => {
+          const t = setTimeout(() => {
+            try { b.proc.kill("SIGKILL"); } catch (_) {}
+            resolve();
+          }, 3000);
+          b.proc.once("exit", () => {
+            clearTimeout(t);
+            resolve();
+          });
+        });
+      }
+    };
+    await closeBrowser(prodBrowser);
+    await closeBrowser(mockBrowser);
+    server.close();
+    try {
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (_) {}
+  }
+}
+
+run().catch((err) => {
+  console.error("[FAIL]", err);
+  process.exit(1);
+});
