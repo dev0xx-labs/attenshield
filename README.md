@@ -31,6 +31,17 @@ Node.js 20 or later is needed for validation; the extension itself needs no buil
 
 The 827 accounts come from the public crowdsourced [@ZachXBTlist](https://t.me/ZachXBTlist) snapshot of 2026-12-20. It includes reported scammers, shillers, projects, engagement farms and accounts appearing on leaked sheets; the leaks are unverified. Hacked legitimate protocols, questionable reports, general noise and specified false positives are excluded. See [BLOCKLIST.md](BLOCKLIST.md) for sources and details. Search and remove or add accounts in the Blocklist tab; removals persist locally.
 
+## X Terms of Service
+
+[X’s Terms of Service](https://x.com/tos) prohibit crawling or scraping without prior written consent, accessing the service outside its published interfaces, circumventing technical controls, and disrupting or placing an undue burden on the service. X’s [automation rules](https://help.x.com/en/rules-and-policies/x-automation) also restrict automated actions, spam, non-API website automation, and bypassing rate limits; they do not ban every automated action.
+
+- **Display filtering:** X Shield hides matching posts in the browser DOM, like a client-side content filter. It inspects DOM content and GraphQL responses already loaded during normal browsing; whether that inspection is considered scraping under X’s terms is not established here.
+- **Local data:** The extension stores a local cache of profile metadata, including handles, names, counts, bios and bio links. For hidden-count deduplication it stores post IDs, or, if a post has no ID, a key containing the handle, timestamp and up to 64 characters of post text. The optional backup exports settings and blocked handles, not the profile cache or post text.
+- **Account actions:** X Shield does not call X block, mute, report, like, follow or other write endpoints, and does not click X’s controls. Its local blocklist does not change your X account’s block or mute lists.
+- **Network:** X Shield makes no extra requests to X and sends no data to an external server; it reads the bundled blocklist from an extension-local URL.
+
+This describes the extension’s technical behavior, not legal advice or a guarantee of compliance; consult [X’s Terms of Service](https://x.com/tos).
+
 ## Privacy & License
 
 Filtering and storage are local; the extension makes no network calls. [MIT license](LICENSE).
