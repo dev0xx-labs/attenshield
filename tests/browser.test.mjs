@@ -343,6 +343,31 @@ function buildMockHtml() {
         <a href="/Drac0logic/status/1015">14m</a>
       </article>
     </div>
+
+    <!-- 15. Verified account with t.co-expanded pump.fun link in bio entities -> HIDDEN (bio_link) -->
+    <div data-testid="cellInnerDiv" id="cell-bio-link">
+      <article data-testid="tweet" id="tweet-bio-link" data-tweet-id="1016">
+        <div data-testid="User-Name">
+          <a href="/trench_pump"><span>Trench Guerilla</span></a>
+          <svg data-testid="icon-verified" width="16" height="16"></svg>
+          <span>@trench_pump</span>
+        </div>
+        <div data-testid="tweetText">Watching charts all afternoon.</div>
+        <a href="/trench_pump/status/1016">15m</a>
+      </article>
+    </div>
+
+    <!-- 16. Account with similar non-matching domain mypump.fun -> VISIBLE (no false positive) -->
+    <div data-testid="cellInnerDiv" id="cell-bio-link-safe">
+      <article data-testid="tweet" id="tweet-bio-link-safe" data-tweet-id="1017">
+        <div data-testid="User-Name">
+          <a href="/gym_mypump"><span>Gym Coach</span></a>
+          <span>@gym_mypump</span>
+        </div>
+        <div data-testid="tweetText">Morning workout logged.</div>
+        <a href="/gym_mypump/status/1017">16m</a>
+      </article>
+    </div>
   </main>
 
   <script>
@@ -716,6 +741,86 @@ function buildMockGraphQLPayload() {
                                 verification: {
                                   verified: true,
                                   verified_type: "Blue",
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: true,
+                                core: {
+                                  screen_name: "trench_pump",
+                                  name: "Trench Guerilla",
+                                },
+                                relationship_counts: {
+                                  followers: 15000,
+                                  following: 400,
+                                },
+                                legacy: {
+                                  description: "Daily launches https://t.co/pump123",
+                                  entities: {
+                                    description: {
+                                      urls: [
+                                        {
+                                          url: "https://t.co/pump123",
+                                          expanded_url:
+                                            "https://pump.fun/profile/trenchguerilla",
+                                          display_url: "pump.fun/profile/trench…",
+                                        },
+                                      ],
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                core: {
+                                  screen_name: "gym_mypump",
+                                  name: "Gym Coach",
+                                },
+                                legacy: {
+                                  followers_count: 1800,
+                                  friends_count: 250,
+                                  description: "Workouts at https://t.co/gym1",
+                                  entities: {
+                                    description: {
+                                      urls: [
+                                        {
+                                          url: "https://t.co/gym1",
+                                          expanded_url:
+                                            "https://mypump.fun/workouts",
+                                          display_url: "mypump.fun/workouts",
+                                        },
+                                      ],
+                                    },
+                                  },
                                 },
                               },
                             },
@@ -1145,6 +1250,8 @@ async function run() {
             "tweet-low-followers",
             "tweet-bio-hashtag",
             "tweet-bio-safe",
+            "tweet-bio-link",
+            "tweet-bio-link-safe",
             "tweet-weird-symbols",
             "tweet-image-symbols",
             "tweet-normal-photo",
@@ -1169,6 +1276,7 @@ async function run() {
         states["tweet-bad-ratio"].hidden === "hard" &&
         states["tweet-verified-bad-ratio"].hidden === "hard" &&
         states["tweet-bio-hashtag"].hidden === "hard" &&
+        states["tweet-bio-link"].hidden === "hard" &&
         states["tweet-low-followers"].hidden === "hard" &&
         states["tweet-quickblock-target"].hasQuickBlockBtn
       ) {
@@ -1181,6 +1289,7 @@ async function run() {
     assert.equal(tweetStates["tweet-normal-human"].hidden, null);
     assert.equal(tweetStates["tweet-verified-low"].hidden, null);
     assert.equal(tweetStates["tweet-bio-safe"].hidden, null);
+    assert.equal(tweetStates["tweet-bio-link-safe"].hidden, null);
     assert.equal(tweetStates["tweet-normal-photo"].hidden, null);
     assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
 
@@ -1193,6 +1302,8 @@ async function run() {
     assert.equal(tweetStates["tweet-verified-bad-ratio"].reason, "ratio");
     assert.equal(tweetStates["tweet-bio-hashtag"].hidden, "hard");
     assert.equal(tweetStates["tweet-bio-hashtag"].reason, "bio_hashtag");
+    assert.equal(tweetStates["tweet-bio-link"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bio-link"].reason, "bio_link");
     assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
     assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
     assert.equal(tweetStates["tweet-blocked-name"].hidden, "hard");
@@ -1207,7 +1318,7 @@ async function run() {
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
-      "[PASS] MAIN-world GraphQL interceptor + content script hid all 10 target tweets (including Bot Ratio, Follow Farm @Drac0logic, verified Bad Ratio & Bio Tags) and preserved all 5 clean/exempt tweets"
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 11 target tweets (including Bio Links pump.fun, Bot Ratio, Follow Farm @Drac0logic, verified Bad Ratio & Bio Tags) and preserved all 6 clean/exempt tweets"
     );
 
     // 2C. Click quick-block button on tweet-quickblock-target
@@ -1234,7 +1345,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 11 &&
+        d?.lastStats?.total === 12 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1242,7 +1353,7 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 11);
+    assert.equal(storageAfterQuickBlock.lastStats.total, 12);
     assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
       blocklist: 3,
       bot_ratio: 1,
@@ -1250,6 +1361,7 @@ async function run() {
       ratio: 2,
       low_followers: 1,
       bio_hashtag: 1,
+      bio_link: 1,
       weird_symbols: 1,
       image_symbols: 1,
     });
@@ -1258,7 +1370,7 @@ async function run() {
         storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
     );
     console.log(
-      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (11 hidden)"
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (12 hidden)"
     );
 
     // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
@@ -1274,6 +1386,8 @@ async function run() {
           const bar = el.querySelector(".xs-placeholder-bar");
           const bioEl = document.getElementById("tweet-bio-hashtag");
           const bioBar = bioEl.querySelector(".xs-placeholder-bar");
+          const linkEl = document.getElementById("tweet-bio-link");
+          const linkBar = linkEl.querySelector(".xs-placeholder-bar");
           const botEl = document.getElementById("tweet-bot-ratio");
           const botBar = botEl.querySelector(".xs-placeholder-bar");
           const farmEl = document.getElementById("tweet-follow-farm");
@@ -1283,6 +1397,8 @@ async function run() {
             bar &&
             bioEl.getAttribute("data-xs-hidden") === "placeholder" &&
             bioBar &&
+            linkEl.getAttribute("data-xs-hidden") === "placeholder" &&
+            linkBar &&
             botEl.getAttribute("data-xs-hidden") === "placeholder" &&
             botBar &&
             farmEl.getAttribute("data-xs-hidden") === "placeholder" &&
@@ -1291,6 +1407,7 @@ async function run() {
             return {
               ratioBar: bar.textContent,
               bioBar: bioBar.textContent,
+              linkBar: linkBar.textContent,
               botBar: botBar.textContent,
               farmBar: farmBar.textContent,
             };
@@ -1307,6 +1424,10 @@ async function run() {
       /X Shield · Bio Tags · @bio_hashtag_verified/
     );
     assert.match(
+      placeholderCheck.linkBar,
+      /X Shield · Bio Links · @trench_pump/
+    );
+    assert.match(
       placeholderCheck.botBar,
       /X Shield · Bot Ratio · @bot_ratio_acct/
     );
@@ -1315,7 +1436,7 @@ async function run() {
       /X Shield · Follow Farm · @drac0logic/
     );
 
-    // Verify popup live stats DOM reflects 11 hidden and Bot/Farm/Bio counts === 1
+    // Verify popup live stats DOM reflects 12 hidden, Bot/Farm === 1, and Bio (Tags+Links) === 2
     const popupStats = await waitFor(async () => {
       const val = await client.evaluate(
         `({
@@ -1326,13 +1447,13 @@ async function run() {
         })`,
         popupSid
       );
-      return val.total === "11" && val.bot === "1" && val.farm === "1" && val.bio === "1"
+      return val.total === "12" && val.bot === "1" && val.farm === "1" && val.bio === "2"
         ? val
         : null;
     }, 5000);
-    assert.deepEqual(popupStats, { total: "11", bot: "1", farm: "1", bio: "1" });
+    assert.deepEqual(popupStats, { total: "12", bot: "1", farm: "1", bio: "2" });
 
-    // Toggle Bio Hashtags OFF -> @bio_hashtag_verified becomes visible and Bio # drops to 0
+    // Toggle Bio Tags OFF -> @bio_hashtag_verified becomes visible and Bio drops to 1 (from Bio Links)
     await client.evaluate(
       `(() => {
         const cb = document.getElementById("hideBioHashtag");
@@ -1349,6 +1470,33 @@ async function run() {
         ),
       5000
     );
+    const bioStatAfterTagOff = await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("statBioHashtag").textContent === "1" ? "1" : null`,
+          popupSid
+        ),
+      5000
+    );
+    assert.equal(bioStatAfterTagOff, "1");
+
+    // Toggle Bio Links OFF -> @trench_pump becomes visible and Bio drops to 0
+    await client.evaluate(
+      `(() => {
+        const cb = document.getElementById("hideBioLinks");
+        cb.checked = false;
+        cb.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`,
+      popupSid
+    );
+    await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === null`,
+          pageSid
+        ),
+      5000
+    );
     const bioStatOff = await waitFor(
       () =>
         client.evaluate(
@@ -1359,19 +1507,22 @@ async function run() {
     );
     assert.equal(bioStatOff, "0");
 
-    // Toggle Bio Hashtags back ON -> @bio_hashtag_verified is hidden again
+    // Toggle Bio Tags & Bio Links back ON -> both hidden again
     await client.evaluate(
       `(() => {
-        const cb = document.getElementById("hideBioHashtag");
-        cb.checked = true;
-        cb.dispatchEvent(new Event("change", { bubbles: true }));
+        const cb1 = document.getElementById("hideBioHashtag");
+        cb1.checked = true;
+        cb1.dispatchEvent(new Event("change", { bubbles: true }));
+        const cb2 = document.getElementById("hideBioLinks");
+        cb2.checked = true;
+        cb2.dispatchEvent(new Event("change", { bubbles: true }));
       })()`,
       popupSid
     );
     await waitFor(
       () =>
         client.evaluate(
-          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "placeholder"`,
+          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "placeholder" && document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === "placeholder"`,
           pageSid
         ),
       5000

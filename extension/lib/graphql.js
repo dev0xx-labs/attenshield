@@ -56,6 +56,108 @@
     return match ? match[0] : null;
   }
 
+  const MAX_BIO_URLS = 20;
+  const MAX_URL_LEN = 300;
+  const TEXT_URL_TOKEN_RE =
+    /(?<![a-z0-9._@-])(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?:\/[^\s<>"')\]}]*)?/gi;
+
+  function normalizeBioUrlList(rawList) {
+    if (!Array.isArray(rawList) || rawList.length === 0) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawList) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim().replace(/[.,;:!?)]+$/, "").slice(0, MAX_URL_LEN);
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(trimmed);
+        if (out.length >= MAX_BIO_URLS) break;
+      }
+    }
+    return out;
+  }
+
+  function mergeBioUrls(existingUrls, incomingUrls) {
+    const combined = [];
+    if (Array.isArray(existingUrls)) combined.push(...existingUrls);
+    if (Array.isArray(incomingUrls)) combined.push(...incomingUrls);
+    return normalizeBioUrlList(combined);
+  }
+
+  function collectUrlStringsFromText(text, bucket) {
+    if (typeof text !== "string" || !text.includes(".")) return;
+    TEXT_URL_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = TEXT_URL_TOKEN_RE.exec(text)) !== null) {
+      if (m[0]) bucket.push(m[0]);
+    }
+  }
+
+  function extractEntityAndProfileUrls(node, core, legacy, profileBio, bioText) {
+    const raw = [];
+    const urlArrays = [
+      legacy && legacy.entities && legacy.entities.description && legacy.entities.description.urls,
+      legacy && legacy.entities && legacy.entities.url && legacy.entities.url.urls,
+      profileBio && profileBio.entities && profileBio.entities.description && profileBio.entities.description.urls,
+      profileBio && profileBio.entities && profileBio.entities.url && profileBio.entities.url.urls,
+      profileBio && profileBio.entities && profileBio.entities.urls,
+      node.entities && node.entities.description && node.entities.description.urls,
+      node.entities && node.entities.url && node.entities.url.urls,
+      node.entities && node.entities.urls,
+    ];
+
+    for (const arr of urlArrays) {
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (typeof item === "string") {
+          raw.push(item);
+          continue;
+        }
+        if (!item || typeof item !== "object") continue;
+        const expanded =
+          typeof item.expanded_url === "string" ? item.expanded_url.trim() : "";
+        const display =
+          typeof item.display_url === "string" ? item.display_url.trim() : "";
+        const shortUrl =
+          typeof item.url === "string" ? item.url.trim() : "";
+
+        if (expanded) raw.push(expanded);
+        if (display) raw.push(display);
+        if (shortUrl && (!expanded && !display || !/^https?:\/\/t\.co\//i.test(shortUrl))) {
+          raw.push(shortUrl);
+        }
+      }
+    }
+
+    const directUrls = [
+      legacy && legacy.url,
+      profileBio && profileBio.url,
+      core && core.url,
+      node.url,
+    ];
+    for (const u of directUrls) {
+      if (typeof u === "string" && u.trim()) {
+        if (!/^https?:\/\/t\.co\//i.test(u.trim()) || raw.length === 0) {
+          raw.push(u.trim());
+        }
+      }
+    }
+
+    // Also pull URLs / bare domains from raw description strings
+    const descSources = [
+      bioText,
+      legacy && legacy.description,
+      profileBio && profileBio.description,
+    ];
+    for (const txt of descSources) {
+      collectUrlStringsFromText(txt, raw);
+    }
+
+    return normalizeBioUrlList(raw);
+  }
+
   function extractEntityHashtags(node, legacy, profileBio) {
     const candidates = [
       profileBio &&
@@ -206,15 +308,17 @@
         : entityTags.sawEntitiesField
           ? false
           : null;
+    const bioUrls = extractEntityAndProfileUrls(node, core, legacy, profileBio, bio);
 
-    // Require at least one piece of useful metadata (counts, verification, bio, or display name)
+    // Require at least one piece of useful metadata (counts, verification, bio, bioUrls, or display name)
     if (
       followersCount === null &&
       followingCount === null &&
       isVerified === null &&
       !displayName &&
       bio === null &&
-      hasBioHashtag === null
+      hasBioHashtag === null &&
+      bioUrls.length === 0
     ) {
       return null;
     }
@@ -228,6 +332,7 @@
       verifiedType,
       bio,
       hasBioHashtag,
+      bioUrls,
     };
   }
 
@@ -293,6 +398,8 @@
               : null;
     }
 
+    const nextBioUrls = mergeBioUrls(existing.bioUrls, incoming.bioUrls);
+
     return {
       handle: existing.handle || incoming.handle,
       name: incoming.name || existing.name || null,
@@ -302,6 +409,7 @@
       verifiedType: incoming.verifiedType || existing.verifiedType || null,
       bio: nextBio,
       hasBioHashtag: nextHasBioHashtag,
+      bioUrls: nextBioUrls,
     };
   }
 

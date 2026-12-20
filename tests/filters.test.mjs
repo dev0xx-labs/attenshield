@@ -8,6 +8,7 @@ const {
   evaluateTweet,
   analyzeSymbols,
   findBioHashtag,
+  findBlockedBioDomain,
 } = require("../extension/lib/filters.js");
 
 function makeConfig(overrides = {}) {
@@ -721,4 +722,149 @@ test("bio hashtag rule hides verified and unverified accounts with hashtags and 
     disabledCfg
   );
   assert.equal(allowedWhenOff.hide, false);
+});
+
+test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdomain, bare text) and avoids false positives", () => {
+  const cfg = makeConfig();
+
+  // Direct helper checks
+  assert.equal(
+    findBlockedBioDomain(
+      ["https://pump.fun/profile/trenchguerilla"],
+      "Check https://t.co/abc123",
+      ["pump.fun"]
+    ),
+    "pump.fun"
+  );
+  assert.equal(
+    findBlockedBioDomain(["https://app.pump.fun/coin/xyz"], "", ["pump.fun"]),
+    "pump.fun"
+  );
+  assert.equal(
+    findBlockedBioDomain([], "Live on pump.fun/profile/degen123", ["pump.fun"]),
+    "pump.fun"
+  );
+  assert.equal(
+    findBlockedBioDomain(
+      ["https://mypump.fun/profile/safe"],
+      "Visit mypump.fun/coin/abc and example.com/pump.fun",
+      ["pump.fun"]
+    ),
+    null
+  );
+
+  // 1. Verified account with t.co-shortened bio + expanded_url in bioUrls -> HIDDEN (bio_link)
+  const tcoExpanded = evaluateTweet(
+    {
+      authorHandle: "trench_verified",
+      text: "Normal post",
+      domVerified: true,
+      profile: {
+        followersCount: 12000,
+        followingCount: 300,
+        isVerified: true,
+        bio: "Daily alpha https://t.co/abc123",
+        bioUrls: ["https://pump.fun/profile/trenchguerilla"],
+      },
+    },
+    cfg
+  );
+  assert.equal(tcoExpanded.hide, true);
+  assert.equal(tcoExpanded.reason, FILTER_REASONS.BIO_LINK);
+
+  // 2. Unverified account with profile website URL pump.fun/coin/xyz -> HIDDEN (bio_link)
+  const websiteUrl = evaluateTweet(
+    {
+      authorHandle: "coin_creator",
+      text: "Normal post",
+      domVerified: false,
+      profile: {
+        followersCount: 1500,
+        followingCount: 200,
+        isVerified: false,
+        bio: "Solana builder",
+        bioUrls: ["https://pump.fun/coin/xyz987"],
+      },
+    },
+    cfg
+  );
+  assert.equal(websiteUrl.hide, true);
+  assert.equal(websiteUrl.reason, FILTER_REASONS.BIO_LINK);
+
+  // 3. Subdomain app.pump.fun -> HIDDEN (bio_link)
+  const subdomain = evaluateTweet(
+    {
+      authorHandle: "sub_trader",
+      text: "Normal post",
+      domVerified: true,
+      profile: {
+        followersCount: 8000,
+        followingCount: 400,
+        isVerified: true,
+        bio: "Trading live",
+        bioUrls: ["https://app.pump.fun/board"],
+      },
+    },
+    cfg
+  );
+  assert.equal(subdomain.hide, true);
+  assert.equal(subdomain.reason, FILTER_REASONS.BIO_LINK);
+
+  // 4. Plain text schemeless pump.fun/profile/... in bio -> HIDDEN (bio_link)
+  const plainText = evaluateTweet(
+    {
+      authorHandle: "bare_link_user",
+      text: "gm",
+      domVerified: false,
+      profile: {
+        followersCount: 2000,
+        followingCount: 300,
+        isVerified: false,
+        bio: "Find me at pump.fun/profile/trench01",
+        bioUrls: [],
+      },
+    },
+    cfg
+  );
+  assert.equal(plainText.hide, true);
+  assert.equal(plainText.reason, FILTER_REASONS.BIO_LINK);
+
+  // 5. Non-matching similar domain mypump.fun -> VISIBLE
+  const nonMatch = evaluateTweet(
+    {
+      authorHandle: "gym_coach",
+      text: "Leg day!",
+      domVerified: false,
+      profile: {
+        followersCount: 2200,
+        followingCount: 300,
+        isVerified: false,
+        bio: "Fitness app at mypump.fun/workouts",
+        bioUrls: ["https://mypump.fun/workouts"],
+      },
+    },
+    cfg
+  );
+  assert.equal(nonMatch.hide, false);
+
+  // 6. Toggle OFF allows pump.fun accounts
+  const disabledCfg = makeConfig({ settings: { hideBioLinks: false } });
+  assert.equal(
+    evaluateTweet(
+      {
+        authorHandle: "trench_verified",
+        text: "Normal post",
+        domVerified: true,
+        profile: {
+          followersCount: 12000,
+          followingCount: 300,
+          isVerified: true,
+          bio: "https://t.co/abc123",
+          bioUrls: ["https://pump.fun/profile/trenchguerilla"],
+        },
+      },
+      disabledCfg
+    ).hide,
+    false
+  );
 });

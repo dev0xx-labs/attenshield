@@ -6,6 +6,7 @@
     STORAGE_KEYS,
     createEmptyStats,
     normalizeSettings,
+    normalizeDomainList,
   } = globalThis.XShieldDefaults;
 
   const {
@@ -78,7 +79,7 @@
     setMetricValue("statFollowFarm", r.follow_farm);
     setMetricValue("statRatio", r.ratio);
     setMetricValue("statLowFollowers", r.low_followers);
-    setMetricValue("statBioHashtag", r.bio_hashtag);
+    setMetricValue("statBioHashtag", (Number(r.bio_hashtag) || 0) + (Number(r.bio_link) || 0));
     setMetricValue("statWeirdSymbols", r.weird_symbols);
     setMetricValue("statImageSymbols", r.image_symbols);
   }
@@ -99,6 +100,8 @@
     $("hideLowFollowers").checked = s.hideUnverifiedLowFollowers;
     $("minFollowers").value = String(s.minFollowersUnverified);
     $("hideBioHashtag").checked = s.hideBioHashtag;
+    $("hideBioLinks").checked = s.hideBioLinks;
+    $("blockedBioDomains").value = (s.blockedBioDomains || []).join(", ");
     $("hideWeirdSymbols").checked = s.hideWeirdSymbols;
     $("symbolsThreshold").value = String(s.weirdSymbolsThreshold);
     $("hideImageSymbols").checked = s.hideImageWithSymbols;
@@ -109,8 +112,27 @@
     setRuleRowState("ratio", s.hideUnverifiedFollowingGtFollowers);
     setRuleRowState("low-followers", s.hideUnverifiedLowFollowers);
     setRuleRowState("bio-hashtag", s.hideBioHashtag);
+    setRuleRowState("bio-links", s.hideBioLinks);
     setRuleRowState("symbols", s.hideWeirdSymbols);
     setRuleRowState("image-symbols", s.hideImageWithSymbols);
+
+    const domains = s.blockedBioDomains || [];
+    const hintBioLinks = $("hintBioLinks");
+    if (hintBioLinks) {
+      hintBioLinks.textContent =
+        domains.length === 0
+          ? "none"
+          : domains.length === 1
+            ? domains[0]
+            : `${domains[0]} +${domains.length - 1}`;
+    }
+    const rowBioLinks = $("rowBioLinks");
+    if (rowBioLinks) {
+      rowBioLinks.title =
+        domains.length > 0
+          ? `Hide any account with blocked domains in profile bio or website link (${domains.join(", ")})`
+          : "Hide any account with blocked domains in profile bio or website link";
+    }
 
     const hintBot = $("hintBotRatio");
     if (hintBot) hintBot.textContent = `< ${s.botRatioThreshold}x`;
@@ -129,11 +151,12 @@
       s.hideUnverifiedFollowingGtFollowers,
       s.hideUnverifiedLowFollowers,
       s.hideBioHashtag,
+      s.hideBioLinks,
       s.hideWeirdSymbols,
       s.hideImageWithSymbols,
     ].filter(Boolean).length;
     const rulesEl = $("activeRulesSummary");
-    if (rulesEl) rulesEl.textContent = `${activeCount}/7 RULES`;
+    if (rulesEl) rulesEl.textContent = `${activeCount}/8 RULES`;
 
     $("modeHard").classList.toggle("active", s.hideMode === "hard");
     $("modePlaceholder").classList.toggle("active", s.hideMode === "placeholder");
@@ -433,6 +456,18 @@
     $("hideBioHashtag").addEventListener("change", () => {
       saveSettings({
         hideBioHashtag: $("hideBioHashtag").checked,
+      });
+    });
+
+    $("hideBioLinks").addEventListener("change", () => {
+      saveSettings({
+        hideBioLinks: $("hideBioLinks").checked,
+      });
+    });
+
+    $("blockedBioDomains").addEventListener("change", () => {
+      saveSettings({
+        blockedBioDomains: normalizeDomainList($("blockedBioDomains").value, []),
       });
     });
 

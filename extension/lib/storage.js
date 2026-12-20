@@ -55,6 +55,24 @@
     return normalizeNameList(parts);
   }
 
+  function normalizeBioUrlList(rawList) {
+    if (!Array.isArray(rawList) || rawList.length === 0) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawList) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim().slice(0, 300);
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(trimmed);
+        if (out.length >= 20) break;
+      }
+    }
+    return out;
+  }
+
   function pruneUserCache(cacheObj, now = Date.now(), limits = CACHE_LIMITS) {
     const maxUsers = limits.MAX_USERS || CACHE_LIMITS.MAX_USERS;
     const ttlMs = limits.TTL_MS || CACHE_LIMITS.TTL_MS;
@@ -93,6 +111,7 @@
               typeof entry.hasBioHashtag === "boolean"
                 ? entry.hasBioHashtag
                 : null,
+            bioUrls: normalizeBioUrlList(entry.bioUrls),
             updatedAt,
           },
         ]);
@@ -149,6 +168,11 @@
               ? prev.hasBioHashtag
               : null;
 
+      const mergedBioUrls = normalizeBioUrlList([
+        ...(prev && Array.isArray(prev.bioUrls) ? prev.bioUrls : []),
+        ...(Array.isArray(user.bioUrls) ? user.bioUrls : []),
+      ]);
+
       next[handle] = {
         handle,
         name: user.name || (prev && prev.name) || null,
@@ -177,6 +201,7 @@
         verifiedType: user.verifiedType || (prev && prev.verifiedType) || null,
         bio: mergedBio,
         hasBioHashtag: mergedHasBioHashtag,
+        bioUrls: mergedBioUrls,
         updatedAt: now,
       };
     }

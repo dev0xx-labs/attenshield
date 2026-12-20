@@ -100,6 +100,7 @@ test("extracts modern core + legacy user shapes from realistic HomeTimeline Grap
     verifiedType: null,
     bio: null,
     hasBioHashtag: null,
+    bioUrls: [],
   });
 
   assert.deepEqual(byHandle.get("legacyverified"), {
@@ -111,6 +112,7 @@ test("extracts modern core + legacy user shapes from realistic HomeTimeline Grap
     verifiedType: null,
     bio: null,
     hasBioHashtag: null,
+    bioUrls: [],
   });
 });
 
@@ -370,6 +372,7 @@ test("extracts X 2026 TweetDetail relationship_counts + core schema without lega
     verifiedType: null,
     bio: null,
     hasBioHashtag: null,
+    bioUrls: [],
   });
   assert.deepEqual(byHandle.get("k_e_nt_a"), {
     handle: "k_e_nt_a",
@@ -380,6 +383,7 @@ test("extracts X 2026 TweetDetail relationship_counts + core schema without lega
     verifiedType: "Blue",
     bio: null,
     hasBioHashtag: null,
+    bioUrls: [],
   });
 });
 
@@ -551,4 +555,113 @@ test("extracts bio from profile_bio.description, legacy.description, core.descri
   });
   assert.equal(merged.bio, "Building #AI and #100x agents");
   assert.equal(merged.hasBioHashtag, true);
+});
+
+test("extracts t.co-expanded bio/profile URLs into bioUrls from legacy, profile_bio, and user entities without clobbering", () => {
+  const payload = {
+    entries: [
+      // 1. t.co-shortened bio description with expanded_url in legacy.entities.description.urls
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: true,
+            core: { screen_name: "TrenchGuerilla", name: "Trench" },
+            relationship_counts: { followers: 12000, following: 400 },
+            legacy: {
+              description: "Daily launches https://t.co/abc123XYZ",
+              entities: {
+                description: {
+                  urls: [
+                    {
+                      url: "https://t.co/abc123XYZ",
+                      expanded_url: "https://pump.fun/profile/trenchguerilla",
+                      display_url: "pump.fun/profile/trench…",
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      // 2. Profile website URL in legacy.entities.url.urls (t.co shortened in legacy.url)
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: false,
+            core: { screen_name: "CoinLauncher", name: "Launcher" },
+            relationship_counts: { followers: 2500, following: 200 },
+            legacy: {
+              description: "Building on Solana",
+              url: "https://t.co/site999",
+              entities: {
+                url: {
+                  urls: [
+                    {
+                      url: "https://t.co/site999",
+                      expanded_url: "https://pump.fun/coin/xyz123",
+                      display_url: "pump.fun/coin/xyz123",
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      },
+      // 3. Modern profile_bio.entities.urls & user.entities.url.urls
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: true,
+            core: { screen_name: "ModernSubdomain", name: "Modern Sub" },
+            relationship_counts: { followers: 8000, following: 300 },
+            profile_bio: {
+              description: "Check link",
+              entities: {
+                urls: [
+                  {
+                    expanded_url: "https://app.pump.fun/board",
+                    display_url: "app.pump.fun/board",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+      // 4. Subsequent partial update for TrenchGuerilla with no entities MUST NOT clobber bioUrls
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            core: { screen_name: "TrenchGuerilla", name: "Trench" },
+            legacy: { default_profile: true },
+          },
+        },
+      },
+    ],
+  };
+
+  const users = extractUsersFromPayload(payload);
+  const byHandle = new Map(users.map((u) => [u.handle, u]));
+
+  assert.ok(
+    byHandle
+      .get("trenchguerilla")
+      .bioUrls.includes("https://pump.fun/profile/trenchguerilla")
+  );
+  assert.ok(
+    byHandle
+      .get("coinlauncher")
+      .bioUrls.includes("https://pump.fun/coin/xyz123")
+  );
+  assert.ok(
+    byHandle
+      .get("modernsubdomain")
+      .bioUrls.includes("https://app.pump.fun/board")
+  );
 });

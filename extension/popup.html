@@ -65,7 +65,7 @@
         <span class="telemetry-total mono" id="statTotal">0</span>
         <span class="telemetry-label">HIDDEN</span>
       </div>
-      <span class="telemetry-rules mono" id="activeRulesSummary">7/7 RULES</span>
+      <span class="telemetry-rules mono" id="activeRulesSummary">8/8 RULES</span>
     </div>
     <div class="telemetry-grid">
       <div class="metric" title="Manual blocklist">
@@ -88,7 +88,7 @@
         <span class="metric-v mono" id="statLowFollowers">0</span>
         <span class="metric-k">Reach</span>
       </div>
-      <div class="metric" title="Bio Tags (hashtag in bio)">
+      <div class="metric" title="Bio Tags & Bio Links">
         <span class="metric-v mono" id="statBioHashtag">0</span>
         <span class="metric-k">Bio</span>
       </div>
@@ -172,6 +172,17 @@
           </label>
         </div>
 
+        <div class="rule-row" data-rule="bio-links" id="rowBioLinks" title="Hide any account with blocked domains in profile bio or website link (pump.fun)">
+          <div class="rule-inline">
+            <span class="rule-label">Bio Links</span>
+            <span class="rule-hint mono" id="hintBioLinks">pump.fun</span>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideBioLinks" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
         <div class="rule-row" data-rule="symbols" title="Hide posts or names with weird Unicode or symbol spam">
           <div class="rule-inline">
             <span class="rule-label">Symbol Slop</span>
@@ -227,6 +238,11 @@
           <div class="tuning-row">
             <label class="tuning-label" for="followFarmMaxRatio">Follow Farm max ratio</label>
             <input type="number" id="followFarmMaxRatio" class="inline-num mono" min="0.1" max="10" step="0.1" value="1.5" />
+          </div>
+
+          <div class="tuning-row">
+            <label class="tuning-label" for="blockedBioDomains">Bio domains</label>
+            <input type="text" id="blockedBioDomains" class="inline-text mono" value="pump.fun" placeholder="pump.fun, ..." autocomplete="off" spellcheck="false" />
           </div>
 
           <div class="tuning-row">

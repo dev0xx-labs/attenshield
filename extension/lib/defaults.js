@@ -1,6 +1,8 @@
 (function (root) {
   "use strict";
 
+  const DEFAULT_BLOCKED_BIO_DOMAINS = Object.freeze(["pump.fun"]);
+
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     hideMode: "hard", // "hard" | "placeholder"
@@ -13,6 +15,8 @@
     hideUnverifiedLowFollowers: true,
     minFollowersUnverified: 400,
     hideBioHashtag: true,
+    hideBioLinks: true,
+    blockedBioDomains: DEFAULT_BLOCKED_BIO_DOMAINS,
     hideWeirdSymbols: true,
     weirdSymbolsThreshold: 3,
     hideImageWithSymbols: true,
@@ -41,6 +45,7 @@
     RATIO: "ratio",
     LOW_FOLLOWERS: "low_followers",
     BIO_HASHTAG: "bio_hashtag",
+    BIO_LINK: "bio_link",
     WEIRD_SYMBOLS: "weird_symbols",
     IMAGE_SYMBOLS: "image_symbols",
   });
@@ -52,6 +57,7 @@
     ratio: "Bad Ratio",
     low_followers: "Low Reach",
     bio_hashtag: "Bio Tags",
+    bio_link: "Bio Links",
     weird_symbols: "Symbol Slop",
     image_symbols: "Media Slop",
   });
@@ -66,6 +72,7 @@
         ratio: 0,
         low_followers: 0,
         bio_hashtag: 0,
+        bio_link: 0,
         weird_symbols: 0,
         image_symbols: 0,
       },
@@ -85,6 +92,45 @@
     const clamped = Math.min(max, Math.max(min, n));
     const factor = Math.pow(10, decimals);
     return Math.round(clamped * factor) / factor;
+  }
+
+  const DOMAIN_RE =
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+  function normalizeDomain(raw) {
+    if (typeof raw !== "string") return "";
+    let s = raw.trim().toLowerCase();
+    if (!s) return "";
+    s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+    s = s.split(/[/?#\s]/)[0] || "";
+    s = s.replace(/:\d+$/, "");
+    s = s.replace(/^www\./, "");
+    s = s.replace(/^\.+|\.+$/g, "");
+    if (!DOMAIN_RE.test(s)) return "";
+    return s;
+  }
+
+  function normalizeDomainList(raw, fallback = DEFAULT_BLOCKED_BIO_DOMAINS) {
+    if (raw === undefined || raw === null) {
+      return [...fallback];
+    }
+    const items = Array.isArray(raw)
+      ? raw
+      : typeof raw === "string"
+        ? raw.split(/[\s,;]+/)
+        : null;
+    if (!items) return [...fallback];
+
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      const dom = normalizeDomain(item);
+      if (dom && !seen.has(dom)) {
+        seen.add(dom);
+        out.push(dom);
+      }
+    }
+    return out;
   }
 
   function normalizeSettings(raw) {
@@ -146,6 +192,14 @@
         typeof src.hideBioHashtag === "boolean"
           ? src.hideBioHashtag
           : DEFAULT_SETTINGS.hideBioHashtag,
+      hideBioLinks:
+        typeof src.hideBioLinks === "boolean"
+          ? src.hideBioLinks
+          : DEFAULT_SETTINGS.hideBioLinks,
+      blockedBioDomains: normalizeDomainList(
+        src.blockedBioDomains,
+        DEFAULT_BLOCKED_BIO_DOMAINS
+      ),
       hideWeirdSymbols:
         typeof src.hideWeirdSymbols === "boolean"
           ? src.hideWeirdSymbols
@@ -166,12 +220,15 @@
 
   const api = {
     DEFAULT_SETTINGS,
+    DEFAULT_BLOCKED_BIO_DOMAINS,
     STORAGE_KEYS,
     CACHE_LIMITS,
     FILTER_REASONS,
     REASON_LABELS,
     createEmptyStats,
     normalizeSettings,
+    normalizeDomain,
+    normalizeDomainList,
     clampInt,
     clampFloat,
   };

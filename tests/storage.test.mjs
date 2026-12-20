@@ -73,7 +73,15 @@ test("normalizes and clamps settings safely", () => {
   assert.equal(legacy.hideFollowFarm, true);
   assert.equal(legacy.followFarmMinFollowing, 2000);
   assert.equal(legacy.followFarmMaxRatio, 1.5);
+  assert.equal(legacy.hideBioLinks, true);
+  assert.deepEqual(legacy.blockedBioDomains, ["pump.fun"]);
   assert.equal(legacy.minFollowersUnverified, 600);
+
+  // Domain normalization strips protocol, www, paths, duplicates
+  const domNorm = normalizeSettings({
+    blockedBioDomains: ["https://www.Pump.Fun/profile/abc", "app.example.io", "pump.fun", "not a domain"],
+  });
+  assert.deepEqual(domNorm.blockedBioDomains, ["pump.fun", "app.example.io"]);
 
   const fallback = normalizeSettings(null);
   assert.deepEqual(fallback, DEFAULT_SETTINGS);
@@ -253,4 +261,42 @@ test("user cache persists bio and hasBioHashtag without clobbering on partial up
   );
   assert.equal(cache.bio_shill.bio, "Systems engineer writing C# and Rust");
   assert.equal(cache.bio_shill.hasBioHashtag, false);
+});
+
+test("user cache persists bioUrls without clobbering on partial updates", () => {
+  const now = 40_000_000;
+  let cache = mergeUsersIntoCache(
+    {},
+    [
+      {
+        handle: "pump_shill",
+        followersCount: 6000,
+        followingCount: 300,
+        isVerified: true,
+        bio: "Check https://t.co/xyz",
+        bioUrls: ["https://pump.fun/profile/trenchguerilla"],
+      },
+    ],
+    now
+  );
+  assert.deepEqual(cache.pump_shill.bioUrls, [
+    "https://pump.fun/profile/trenchguerilla",
+  ]);
+
+  // Partial update with empty bioUrls MUST NOT clobber cached bioUrls
+  cache = mergeUsersIntoCache(
+    cache,
+    [
+      {
+        handle: "pump_shill",
+        followersCount: null,
+        followingCount: null,
+        bioUrls: [],
+      },
+    ],
+    now + 1000
+  );
+  assert.deepEqual(cache.pump_shill.bioUrls, [
+    "https://pump.fun/profile/trenchguerilla",
+  ]);
 });

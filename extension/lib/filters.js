@@ -7,6 +7,7 @@
 
   const FILTER_REASONS = defaultsApi.FILTER_REASONS;
   const normalizeSettings = defaultsApi.normalizeSettings;
+  const normalizeDomainList = defaultsApi.normalizeDomainList;
 
   // Mathematical Alphanumeric Symbols (fake bold/italic/script/fraktur/sans/mono fonts)
   const MATH_ALPHA_RE = /[\u{1D400}-\u{1D7FF}]/gu;
@@ -117,6 +118,59 @@
   const URL_STRIP_RE =
     /\b(?:https?:\/\/|www\.)[^\s<>"')]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\/[^\s<>"')]*|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+#[^\s<>"')]*/gi;
   const BIO_HASHTAG_RE = /(?<![\p{L}\p{N}_/])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/u;
+
+  const TEXT_DOMAIN_TOKEN_RE =
+    /(?<![a-z0-9._@-])(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?:\/[^\s<>"')\]}]*)?/gi;
+
+  function extractHostname(rawCandidate) {
+    if (typeof rawCandidate !== "string") return "";
+    const trimmed = rawCandidate.trim().replace(/[.,;:!?)]+$/, "");
+    if (!trimmed) return "";
+    const withProto = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    try {
+      const parsed = new URL(withProto);
+      return (parsed.hostname || "").toLowerCase().replace(/\.+$/, "");
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function matchHostnameToBlockedDomains(hostname, domains) {
+    if (!hostname || !domains || domains.length === 0) return null;
+    for (const domain of domains) {
+      if (hostname === domain || hostname.endsWith("." + domain)) {
+        return domain;
+      }
+    }
+    return null;
+  }
+
+  function findBlockedBioDomain(bioUrls, bioText, blockedDomains) {
+    const domains = normalizeDomainList(blockedDomains, []);
+    if (domains.length === 0) return null;
+
+    if (Array.isArray(bioUrls)) {
+      for (const candidate of bioUrls) {
+        const host = extractHostname(candidate);
+        const matched = matchHostnameToBlockedDomains(host, domains);
+        if (matched) return matched;
+      }
+    }
+
+    if (typeof bioText === "string" && bioText.includes(".")) {
+      TEXT_DOMAIN_TOKEN_RE.lastIndex = 0;
+      let m;
+      while ((m = TEXT_DOMAIN_TOKEN_RE.exec(bioText)) !== null) {
+        const host = extractHostname(m[0]);
+        const matched = matchHostnameToBlockedDomains(host, domains);
+        if (matched) return matched;
+      }
+    }
+
+    return null;
+  }
 
   function findBioHashtag(bio) {
     if (typeof bio !== "string" || !bio.includes("#")) return null;
@@ -439,14 +493,14 @@
       };
     }
 
-    // 4. Bio Hashtags (applies to any account, verified or unverified)
+    // 6. Bio Tags (applies to any account, verified or unverified)
+    const bioText =
+      typeof tweet.bio === "string"
+        ? tweet.bio
+        : profile && typeof profile.bio === "string"
+          ? profile.bio
+          : "";
     if (settings.hideBioHashtag) {
-      const bioText =
-        typeof tweet.bio === "string"
-          ? tweet.bio
-          : profile && typeof profile.bio === "string"
-            ? profile.bio
-            : "";
       const matchedTag = findBioHashtag(bioText);
       const hasCachedBioHashtag = Boolean(
         profile && profile.hasBioHashtag === true
@@ -458,6 +512,31 @@
           detail: matchedTag
             ? `Bio contains hashtag ${matchedTag}`
             : "Bio contains hashtag",
+        };
+      }
+    }
+
+    // 7. Bio Links (e.g. pump.fun in bio or profile website link; verified or unverified)
+    if (
+      settings.hideBioLinks &&
+      Array.isArray(settings.blockedBioDomains) &&
+      settings.blockedBioDomains.length > 0
+    ) {
+      const bioUrls = Array.isArray(tweet.bioUrls)
+        ? tweet.bioUrls
+        : profile && Array.isArray(profile.bioUrls)
+          ? profile.bioUrls
+          : [];
+      const matchedDomain = findBlockedBioDomain(
+        bioUrls,
+        bioText,
+        settings.blockedBioDomains
+      );
+      if (matchedDomain) {
+        return {
+          hide: true,
+          reason: FILTER_REASONS.BIO_LINK,
+          detail: `Bio/profile link matches ${matchedDomain}`,
         };
       }
     }
@@ -518,6 +597,7 @@
   const api = {
     analyzeSymbols,
     findBioHashtag,
+    findBlockedBioDomain,
     evaluateTweet,
     buildBlocklistMatchers,
     normalizeHandle,
