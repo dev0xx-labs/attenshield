@@ -20,6 +20,7 @@ if (manifest.manifest_version !== 3) fail("manifest_version must be 3");
 
 const requiredFiles = new Set([
   "popup.css",
+  "lib/stats.js",
   "fonts/Geist.woff2",
   "fonts/GeistMono.woff2",
   "fonts/OFL.txt",

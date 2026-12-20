@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { DEFAULT_SETTINGS, normalizeSettings } = require("../extension/lib/defaults.js");
+const { DEFAULT_SETTINGS, normalizeSettings, CACHE_LIMITS } = require("../extension/lib/defaults.js");
+const { createStatsRecorder } = require("../extension/lib/stats.js");
 const {
   normalizeHandleList,
   parseHandlesInput,
@@ -302,4 +303,59 @@ test("user cache persists bioUrls without clobbering on partial updates", () => 
   assert.deepEqual(cache.pump_shill.bioUrls, [
     "https://pump.fun/profile/trenchguerilla",
   ]);
+});
+
+function fakeLocalStorage() {
+  return {
+    data: {},
+    writes: 0,
+    async get() { return structuredClone(this.data); },
+    async set(values) {
+      this.writes++;
+      Object.assign(this.data, structuredClone(values));
+    },
+  };
+}
+
+test("concurrent tabs and restarted workers count each tweet once under its first reason", async () => {
+  const storage = fakeLocalStorage();
+  const record = createStatsRecorder(storage);
+  const first = { key: "18446744073709551615", reason: "ratio" };
+  await Promise.all(Array.from({ length: 40 }, (_, n) => record([
+    first, { key: String(n), reason: "bio_link" }, first,
+  ])));
+  const restarted = createStatsRecorder(storage);
+  const stats = await restarted([{ ...first, reason: "blocklist" }, { key: "1", reason: "ratio" }]);
+  assert.equal(stats.total, 41);
+  assert.equal(stats.reasons.ratio, 1);
+  assert.equal(stats.reasons.bio_link, 40);
+  assert.equal(stats.reasons.blocklist, 0);
+  assert.equal(storage.writes, 40);
+  assert.equal(storage.data.countedTweetIds.length, 41);
+});
+
+test("the counted ID window stays bounded without reducing historical totals", async () => {
+  const storage = fakeLocalStorage();
+  const record = createStatsRecorder(storage);
+  const count = CACHE_LIMITS.MAX_COUNTED_TWEETS + 2;
+  await record(Array.from({ length: count }, (_, n) => ({ key: String(n), reason: "follow_farm" })));
+  assert.equal(storage.data.countedTweetIds.length, count - 2);
+  assert.equal(storage.data.countedTweetIds[0], "2");
+  const stats = await record([{ key: "2", reason: "ratio" }]);
+  assert.equal(stats.total, count);
+  assert.equal(stats.reasons.follow_farm, count);
+});
+
+test("failed commits can be retried without stalling or duplicating later reports", async () => {
+  const storage = fakeLocalStorage();
+  const record = createStatsRecorder(storage);
+  const set = storage.set;
+  storage.set = async () => { throw Error("write interrupted"); };
+  const entry = { key: "a|2026-01-01|hello", reason: "blocklist" };
+  await assert.rejects(record([entry]), /write interrupted/);
+  storage.set = set;
+  await record([entry]);
+  const stats = await record([entry, { key: "b", reason: "unknown" }]);
+  assert.equal(stats.total, 1);
+  assert.equal(stats.reasons.blocklist, 1);
 });

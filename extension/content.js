@@ -4,6 +4,7 @@
   const {
     DEFAULT_SETTINGS,
     STORAGE_KEYS,
+    CACHE_LIMITS,
     createEmptyStats,
     normalizeSettings,
   } = globalThis.XShieldDefaults;
@@ -80,12 +81,13 @@
   let pendingCacheFlush = false;
   let flushTimer = null;
   let scanScheduled = false;
-  let statsTimer = null;
+  let scanFrame = null;
   let initialized = false;
   let lastUrl = location.href;
 
-  // Map<tweetKey, reason> for deduplicated per-page live stats across virtualization
-  const hiddenRegistry = new Map();
+  // Suppress repeated reports from MutationObserver scans in this document.
+  // The worker owns persistent deduplication across tabs and reloads.
+  const reported = new Set();
 
   function extractTextWithEmojis(node) {
     if (!node) return "";
@@ -243,16 +245,19 @@
   }
 
   function getTweetKey(tweetEl, authorHandle, tweetText) {
-    const statusLink = tweetEl.querySelector('a[href*="/status/"]');
-    if (statusLink) {
-      const href = statusLink.getAttribute("href") || "";
-      const m = href.match(/\/status\/(\d+)/);
-      if (m) return "status:" + m[1];
+    // Prefer the author's timestamp, skipping quoted articles and inline links.
+    let candidate;
+    for (const link of tweetEl.querySelectorAll('a[href*="/status/"]')) {
+      if (link.closest(SELECTORS.TWEET) !== tweetEl || link.closest(SELECTORS.TWEET_TEXT)) continue;
+      const match = link.pathname?.match(/^\/(?:i\/web\/|(\w+)\/)?status\/(\d+)(?:\/|$)/);
+      if (!match || (authorHandle && match[1] && match[1].toLowerCase() !== authorHandle)) continue;
+      if (link.querySelector("time")) return match[2];
+      candidate ||= match[2];
     }
-    const idAttr = tweetEl.getAttribute("data-tweet-id");
-    if (idAttr) return "id:" + idAttr;
-    const snippet = (tweetText || "").slice(0, 64).replace(/\s+/g, " ");
-    return "fallback:" + (authorHandle || "unknown") + ":" + snippet;
+    if (candidate) return candidate;
+    const datetime = tweetEl.querySelector("time[datetime]")?.dateTime || "";
+    const prefix = tweetText.replace(/\s+/g, " ").trim().slice(0, 64);
+    return `${authorHandle || ""}|${datetime}|${prefix}`;
   }
 
   function parseTweetDom(tweetEl) {
@@ -312,10 +317,8 @@
     }
 
     const profile = authorHandle ? userCache[authorHandle] || null : null;
-    const key = getTweetKey(tweetEl, authorHandle, text);
 
     return {
-      key,
       authorHandle,
       authorName,
       retweeterHandle,
@@ -418,53 +421,39 @@
 
     if (!handleSet.has(handle)) {
       handleSet.add(handle);
-      evaluateAllTweets(false);
+      evaluateAllTweets();
       try {
         await chrome.storage.local.set({
           [STORAGE_KEYS.BLOCKED_HANDLES]: [...handleSet],
         });
       } catch (_) {}
     } else {
-      evaluateAllTweets(false);
+      evaluateAllTweets();
     }
   }
 
-  function computeStatsSnapshot() {
-    const stats = createEmptyStats();
-    for (const reason of hiddenRegistry.values()) {
-      stats.total++;
-      if (Object.prototype.hasOwnProperty.call(stats.reasons, reason)) {
-        stats.reasons[reason]++;
-      }
+  async function publishHidden(entries, attempt = 0) {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: "recordHidden", entries });
+      if (response?.ok) return;
+    } catch (_) {
+      // A worker restart may interrupt the reply after the commit. Retrying is safe.
     }
-    stats.updatedAt = Date.now();
-    return stats;
+    if (attempt < 3) {
+      await new Promise(resolve => setTimeout(resolve, 250 * 2 ** attempt));
+      return publishHidden(entries, attempt + 1);
+    } else {
+      for (const { key } of entries) reported.delete(key);
+    }
   }
 
-  function scheduleStatsPublish() {
-    if (statsTimer) return;
-    statsTimer = setTimeout(() => {
-      statsTimer = null;
-      const stats = computeStatsSnapshot();
-      try {
-        chrome.runtime
-          .sendMessage({ type: "updateStats", stats })
-          .catch(() => {});
-      } catch (_) {}
-    }, 120);
-  }
-
-  function evaluateAllTweets(resetRegistry) {
+  function evaluateAllTweets() {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
-      resetRegistry = true;
       requestInterceptorSync();
     }
 
-    if (resetRegistry) {
-      hiddenRegistry.clear();
-    }
-
+    const entries = [];
     const tweets = document.querySelectorAll(SELECTORS.TWEET);
 
     if (!settings.enabled) {
@@ -480,8 +469,6 @@
         stampDebugAttributes(tweetEl, parsed, "disabled");
       }
       removeAllQuickBlockButtons();
-      hiddenRegistry.clear();
-      scheduleStatsPublish();
       return;
     }
 
@@ -506,17 +493,21 @@
       );
 
       if (decision.hide) {
-        hiddenRegistry.set(parsed.key, decision.reason);
         applyHiddenState(tweetEl, decision);
-      } else {
-        if (hiddenRegistry.has(parsed.key)) {
-          hiddenRegistry.delete(parsed.key);
+        const key = getTweetKey(tweetEl, parsed.authorHandle, parsed.text);
+        if (!reported.has(key)) {
+          reported.add(key);
+          entries.push({ key, reason: decision.reason });
+          if (reported.size > CACHE_LIMITS.MAX_COUNTED_TWEETS) {
+            reported.delete(reported.values().next().value);
+          }
         }
+      } else {
         unhideTweet(tweetEl);
       }
     }
 
-    scheduleStatsPublish();
+    if (entries.length) return publishHidden(entries);
   }
 
   function requestInterceptorSync() {
@@ -533,12 +524,13 @@
     scanScheduled = true;
     const runScan = () => {
       scanScheduled = false;
-      evaluateAllTweets(false);
+      scanFrame = null;
+      evaluateAllTweets();
     };
     if (document.hidden) {
       setTimeout(runScan, 50);
     } else {
-      requestAnimationFrame(runScan);
+      scanFrame = requestAnimationFrame(runScan);
     }
   }
 
@@ -634,45 +626,38 @@
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
     let shouldReevaluate = false;
-    let shouldResetRegistry = false;
 
     if (changes[STORAGE_KEYS.SETTINGS]) {
       settings = normalizeSettings(changes[STORAGE_KEYS.SETTINGS].newValue);
       shouldReevaluate = true;
-      shouldResetRegistry = true;
     }
     if (changes[STORAGE_KEYS.BLOCKED_HANDLES]) {
       handleSet = new Set(normalizeHandleList(changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue));
       shouldReevaluate = true;
-      shouldResetRegistry = true;
     }
     if (changes[STORAGE_KEYS.USER_CACHE]) {
       const nextVal = changes[STORAGE_KEYS.USER_CACHE].newValue;
       if (!nextVal || Object.keys(nextVal).length === 0) {
         userCache = {};
         shouldReevaluate = true;
-        shouldResetRegistry = true;
       } else if (mergeExternalCache(nextVal)) {
         shouldReevaluate = true;
       }
     }
 
     if (shouldReevaluate && initialized) {
-      evaluateAllTweets(shouldResetRegistry);
+      evaluateAllTweets();
     }
   });
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg && msg.type === "getStats") {
-      sendResponse({ ok: true, stats: computeStatsSnapshot() });
-      return false;
-    }
-    if (msg && msg.type === "rescan") {
-      evaluateAllTweets(true);
-      sendResponse({ ok: true, stats: computeStatsSnapshot() });
-      return false;
-    }
-    return false;
+    if (msg?.type !== "getStats" && msg?.type !== "rescan") return false;
+    (async () => {
+      if (msg.type === "rescan") await evaluateAllTweets();
+      const data = await chrome.storage.local.get(STORAGE_KEYS.CUMULATIVE_STATS);
+      sendResponse({ ok: true, stats: data[STORAGE_KEYS.CUMULATIVE_STATS] || createEmptyStats() });
+    })().catch(() => sendResponse({ ok: false }));
+    return true;
   });
 
   async function init() {
@@ -684,9 +669,19 @@
     initialized = true;
     // Replay any GraphQL users intercepted before this content script attached
     requestInterceptorSync();
-    evaluateAllTweets(true);
+    evaluateAllTweets();
 
     window.addEventListener("popstate", () => {
+      scheduleScan();
+    });
+
+    // A tab can be backgrounded after scheduling a frame. Chromium suspends
+    // that frame, so transfer the pending scan to the hidden-tab timer.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden || scanFrame === null) return;
+      cancelAnimationFrame(scanFrame);
+      scanFrame = null;
+      scanScheduled = false;
       scheduleScan();
     });
 

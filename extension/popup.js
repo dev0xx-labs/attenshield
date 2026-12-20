@@ -48,27 +48,29 @@
     return String(num);
   }
 
+  const countFormat = new Intl.NumberFormat("en-US");
+
   function setMetricValue(id, value) {
     const el = $(id);
     if (!el) return;
     const num = Number(value) || 0;
-    el.textContent = String(num);
+    el.textContent = countFormat.format(num);
     el.dataset.nonzero = num > 0 ? "true" : "false";
   }
 
   function renderHeader() {
     const enabled = state.settings.enabled;
     $("masterEnabled").checked = enabled;
-    const pill = $("statusPill");
-    pill.textContent = enabled ? "ACTIVE" : "PAUSED";
-    pill.parentElement.title = enabled ? "Pause X Shield" : "Resume X Shield";
-    document.body.classList.toggle("paused", !enabled);
+    const label = $("statusLabel");
+    label.textContent = enabled ? "ACTIVE" : "PAUSED";
+    label.parentElement.title = enabled ? "Pause X Shield" : "Resume X Shield";
   }
 
   function renderStats() {
     const s = state.stats || createEmptyStats();
     const r = s.reasons || {};
-    $("statTotal").textContent = String(s.total || 0);
+    $("statTotal").textContent = countFormat.format(s.total || 0);
+    $("statTotal").classList.toggle("large", s.total >= 10000);
     setMetricValue("statBlocklist", r.blocklist);
     setMetricValue("statBotRatio", r.bot_ratio);
     setMetricValue("statFollowFarm", r.follow_farm);
@@ -207,17 +209,6 @@
     showToast(`Removed @${item}`);
   }
 
-  function resolveStatsFromData(data) {
-    const tabStats = data[STORAGE_KEYS.TAB_STATS] || {};
-    if (
-      state.activeBrowserTabId !== null &&
-      tabStats[String(state.activeBrowserTabId)]
-    ) {
-      return tabStats[String(state.activeBrowserTabId)];
-    }
-    return data[STORAGE_KEYS.LAST_STATS] || createEmptyStats();
-  }
-
   async function loadAllState() {
     try {
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -229,14 +220,13 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
-      STORAGE_KEYS.TAB_STATS,
-      STORAGE_KEYS.LAST_STATS,
+      STORAGE_KEYS.CUMULATIVE_STATS,
       STORAGE_KEYS.SIDE_PANEL_MODE,
     ]);
 
     state.settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
     state.blockedHandles = normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]);
-    state.stats = resolveStatsFromData(data);
+    state.stats = data[STORAGE_KEYS.CUMULATIVE_STATS] || createEmptyStats();
 
     $("sidePanelBtn").classList.toggle(
       "active",
@@ -450,13 +440,6 @@
       chrome.tabs.onActivated.addListener((activeInfo) => {
         if (activeInfo && typeof activeInfo.tabId === "number") {
           state.activeBrowserTabId = activeInfo.tabId;
-          chrome.storage.local
-            .get([STORAGE_KEYS.TAB_STATS, STORAGE_KEYS.LAST_STATS])
-            .then((d) => {
-              state.stats = resolveStatsFromData(d);
-              renderStats();
-            })
-            .catch(() => {});
         }
       });
     }
@@ -474,14 +457,9 @@
         );
         renderBlocklist();
       }
-      if (changes[STORAGE_KEYS.TAB_STATS] || changes[STORAGE_KEYS.LAST_STATS]) {
-        chrome.storage.local
-          .get([STORAGE_KEYS.TAB_STATS, STORAGE_KEYS.LAST_STATS])
-          .then((d) => {
-            state.stats = resolveStatsFromData(d);
-            renderStats();
-          })
-          .catch(() => {});
+      if (changes[STORAGE_KEYS.CUMULATIVE_STATS]) {
+        state.stats = changes[STORAGE_KEYS.CUMULATIVE_STATS].newValue || createEmptyStats();
+        renderStats();
       }
     });
   }

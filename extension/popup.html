@@ -53,14 +53,15 @@
 
   <section class="telemetry" aria-label="Hidden posts">
     <div class="telemetry-hero">
-      <button class="telemetry-total-group mono" aria-expanded="false" aria-controls="statsDetails" title="Breakdown by filter">
+      <button class="telemetry-total-group mono" aria-expanded="false" aria-controls="statsDetails" title="All-time breakdown by filter">
         <span id="statTotal">0</span>
         <span class="telemetry-label">HIDDEN</span>
         <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
       </button>
-      <label class="status-control">
-        <input type="checkbox" id="masterEnabled" aria-label="Enable X Shield" checked />
-        <span class="status-indicator" id="statusPill">ACTIVE</span>
+      <label class="toggle status-control">
+        <span class="status-indicator" id="statusLabel">ACTIVE</span>
+        <input type="checkbox" role="switch" id="masterEnabled" aria-label="Enable X Shield" checked />
+        <span class="slider"></span>
       </label>
     </div>
     <div class="disclosure" id="statsDetails" inert>

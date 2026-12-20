@@ -1014,7 +1014,7 @@ async function verifyPopupControls(client, sid) {
       loaded: Array.from(document.fonts, face => [face.family, face.status]),
       total: getComputedStyle(document.getElementById("statTotal")).fontFamily,
       body: getComputedStyle(document.body).fontFamily,
-      label: getComputedStyle(document.getElementById("statusPill")).fontFamily,
+      label: getComputedStyle(document.getElementById("statusLabel")).fontFamily,
     };
   })()`);
   assert.match(fonts.total, /^geistMono,/);
@@ -1051,7 +1051,7 @@ async function verifyPopupControls(client, sid) {
             .every(s => rect(s).left === 0 && rect(s).right === innerWidth),
         fillsPanel: Math.abs(rect(".rule-row:last-child").bottom - innerHeight) < 1,
         corner: innerWidth - icon.right < 30 && icon.top < 20 &&
-          icon.bottom < rect("#statusPill").top &&
+          icon.bottom < rect("#statusLabel").top &&
           document.querySelectorAll("header button, header input").length === 1,
       };
     })()`);
@@ -1094,16 +1094,71 @@ async function verifyPopupControls(client, sid) {
   for (const enabled of [false, true]) {
     const result = await evaluate(`(() => {
       document.querySelector('[data-rule="bot-ratio"] .toggle').click();
-      document.getElementById("statusPill").click();
+      document.querySelector(".status-control .slider").click();
       return [document.getElementById("hideBotRatio").checked,
         document.getElementById("detailsBotRatio").inert,
-        document.getElementById("statusPill").textContent];
+        document.querySelector('#masterEnabled[role="switch"]').checked,
+        document.getElementById("statusLabel").textContent];
     })()`);
-    assert.deepEqual(result, [enabled, true, enabled ? "ACTIVE" : "PAUSED"]);
+    assert.deepEqual(result, [enabled, true, enabled, enabled ? "ACTIVE" : "PAUSED"]);
     await waitFor(() => evaluate(`chrome.storage.local.get("settings").then(({settings}) =>
       settings.enabled === ${enabled} && settings.hideBotRatio === ${enabled})`), 3000);
   }
   console.log("[PASS] Local Geist Mono glyphs, responsive header, optional stats, independent switches and disclosures");
+}
+
+async function openPage(client, url) {
+  const { targetId } = await client.send("Target.createTarget", { url });
+  const { sessionId } = await client.send("Target.attachToTarget", { targetId, flatten: true });
+  await client.send("Runtime.enable", {}, sessionId);
+  return sessionId;
+}
+
+function readCounts(client, sid) {
+  return client.evaluate(`["statTotal", "statBlocklist", "statRatio", "statLowFollowers"]
+    .map(id => document.getElementById(id).textContent)`, sid);
+}
+
+async function verifyCumulativeStats(client, detailSid, popupSid, popupTargetId, mockUrl, extId) {
+  assert.deepEqual(await readCounts(client, popupSid), ["13", "2", "3", "2"]);
+  const secondSid = await openPage(client, mockUrl);
+  await waitFor(() => client.evaluate(`
+    document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+  `, secondSid));
+
+  // Each tab mounts an old ID, one shared ID, a distinct ID, and the same no-link post.
+  // A quoted link precedes the author's timestamp to exercise permalink selection.
+  await Promise.all([detailSid, secondSid].map((sid, tab) => client.evaluate(`(() => {
+    for (const id of ["1003", "9007199254740992", "900719925474099${tab+3}", ""]) {
+      const article = document.createElement("article");
+      article.dataset.testid = "tweet";
+      article.className = "remount";
+      article.innerHTML = '<div data-testid="User-Name"><a href="/manual_blocked">@manual_blocked</a></div>' +
+        '<div data-testid="tweetText">Same text</div>' +
+        (id ? '<a href="/quoted/status/999">Quote</a><a href="/manual_blocked/status/' +
+          id + '?s=20"><time>now</time></a>' : '<time datetime="2026-12-01T12:00:00Z">now</time>');
+      document.getElementById("timeline").appendChild(article);
+    }
+  })()`, sid)));
+
+  await waitFor(() => client.evaluate('document.getElementById("statTotal").textContent === "17"', popupSid));
+  assert.deepEqual(await readCounts(client, popupSid), ["17", "6", "3", "2"]);
+  await client.evaluate(`document.querySelectorAll(".remount").forEach(el => {
+    const clone = el.cloneNode(true);
+    clone.removeAttribute("data-xs-hidden");
+    el.replaceWith(clone);
+  })`, detailSid);
+  await waitFor(() => client.evaluate(`document.querySelectorAll(".remount[data-xs-hidden]").length === 4`, detailSid));
+
+  await client.send("Target.closeTarget", { targetId: popupTargetId });
+  const reopened = await openPage(client, `chrome-extension://${extId}/popup.html`);
+  await waitFor(() => client.evaluate('document.body?.dataset.xsReady === "true"', reopened));
+  assert.deepEqual(await readCounts(client, reopened), ["17", "6", "3", "2"]);
+  const ids = await client.evaluate('chrome.storage.local.get("countedTweetIds").then(d => d.countedTweetIds)', reopened);
+  assert.equal(ids.length, 17);
+  for (const id of ["9007199254740992", "9007199254740993", "9007199254740994", "manual_blocked|2026-12-01T12:00:00Z|Same text"]) {
+    assert.ok(ids.includes(id), "Expected counted ID " + id);
+  }
 }
 
 async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
@@ -1150,6 +1205,24 @@ async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
 
   return { proc, client, extId };
 }
+
+const closeBrowser = async (b) => {
+  if (!b) return;
+  b.client.close();
+  if (b.proc.exitCode === null) {
+    b.proc.kill("SIGTERM");
+    await new Promise((resolve) => {
+      const t = setTimeout(() => {
+        try { b.proc.kill("SIGKILL"); } catch (_) {}
+        resolve();
+      }, 3000);
+      b.proc.once("exit", () => {
+        clearTimeout(t);
+        resolve();
+      });
+    });
+  }
+};
 
 async function run() {
   const chromiumBin = findChromiumBinary();
@@ -1459,12 +1532,12 @@ async function run() {
 
     const storageAfterQuickBlock = await waitFor(async () => {
       const d = await client.evaluate(
-        `new Promise(r => chrome.storage.local.get(["blockedHandles", "lastStats", "userCache"], r))`,
+        `new Promise(r => chrome.storage.local.get(["blockedHandles", "cumulativeStats", "userCache"], r))`,
         popupSid
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 11 &&
+        d?.cumulativeStats?.total === 11 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1472,8 +1545,8 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 11);
-    assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
+    assert.equal(storageAfterQuickBlock.cumulativeStats.total, 11);
+    assert.deepEqual(storageAfterQuickBlock.cumulativeStats.reasons, {
       blocklist: 2,
       bot_ratio: 1,
       follow_farm: 1,
@@ -1535,17 +1608,9 @@ async function run() {
         ),
       5000
     );
-    const bioStatAfterTagOff = await waitFor(
-      () =>
-        client.evaluate(
-          `document.getElementById("statBioHashtag").textContent === "0" ? document.getElementById("statBioLinks").textContent : null`,
-          popupSid
-        ),
-      5000
-    );
-    assert.equal(bioStatAfterTagOff, "1");
+    assert.equal(await client.evaluate('document.getElementById("statBioHashtag").textContent', popupSid), "1");
 
-    // Toggle Bio Links OFF -> @trench_pump becomes visible and Bio Links drops to 0
+    // Toggle Bio Links OFF -> @trench_pump becomes visible and past totals remain unchanged
     await client.evaluate(
       `(() => {
         const cb = document.getElementById("hideBioLinks");
@@ -1562,15 +1627,7 @@ async function run() {
         ),
       5000
     );
-    const bioStatOff = await waitFor(
-      () =>
-        client.evaluate(
-          `document.getElementById("statBioLinks").textContent === "0" ? "0" : null`,
-          popupSid
-        ),
-      5000
-    );
-    assert.equal(bioStatOff, "0");
+    assert.equal(await client.evaluate('document.getElementById("statBioLinks").textContent', popupSid), "1");
 
     // Toggle Bio Tags & Bio Links back ON -> both hidden again
     await client.evaluate(
@@ -1610,6 +1667,21 @@ async function run() {
     })()`, popupSid);
     await waitFor(() => client.evaluate(`chrome.storage.local.get("settings").then(({settings}) =>
       settings.minFollowersUnverified === 400 && !("hideMode" in settings))`, popupSid), 3000);
+
+    // Pause reveals the timeline, resume hides it, and reload remounts all prior IDs.
+    for (const enabled of [false, true]) {
+      await client.evaluate('document.querySelector(".status-control .slider").click()', popupSid);
+      await waitFor(() => client.evaluate(`
+        document.querySelectorAll('[data-xs-hidden="hard"]').length === ${enabled ? 11 : 0}
+      `, pageSid), 5000);
+      assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
+    }
+    await client.send("Page.reload", {}, pageSid);
+    await waitFor(() => client.evaluate(`
+      performance.getEntriesByType("navigation")[0].type === "reload" &&
+      document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+    `, pageSid), 5000);
+    assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
 
     // Simulate SPA navigation to a TweetDetail page with Ethos-like links/badges and replies
     await client.evaluate(
@@ -1759,15 +1831,15 @@ async function run() {
       pageSid
     );
 
-    // Give content script time to process the partial update and verify stats reset on SPA nav (2 hidden on TweetDetail)
+    // Give content script time to process the partial update and verify two new IDs add to the 11 from the timeline
     const tdPopupTotal = await waitFor(async () => {
       const val = await client.evaluate(
         `document.getElementById("statTotal").textContent`,
         popupSid
       );
-      return val === "2" ? val : null;
+      return val === "13" ? val : null;
     }, 5000);
-    assert.equal(tdPopupTotal, "2");
+    assert.equal(tdPopupTotal, "13");
 
     const lamiinAfterPartial = await client.evaluate(
       `(() => {
@@ -1795,24 +1867,26 @@ async function run() {
     console.log(
       "[PASS] TweetDetail SPA navigation + 2026 relationship_counts + Ethos DOM badges + partial XHR clobber protection + DevTools debug attributes verified"
     );
+    await verifyCumulativeStats(client, pageSid, popupSid, popupTargetId, mockUrl, extId);
+    assert.deepEqual(client.consoleErrors, []);
+    await closeBrowser(mockBrowser);
+    mockBrowser = await launchChromiumWithExtension(chromiumBin, mockExtDir, mockProfileDir);
+    const restarted = mockBrowser.client;
+    const panel = await openPage(restarted, `chrome-extension://${mockBrowser.extId}/popup.html?sidepanel=1`);
+    await waitFor(() => restarted.evaluate('document.body?.dataset.xsReady === "true"', panel));
+    assert.deepEqual(await readCounts(restarted, panel), ["17", "6", "3", "2"]);
+    const previousIds = await restarted.evaluate(
+      'chrome.storage.local.get("countedTweetIds").then(d => d.countedTweetIds)', panel
+    );
+    assert.equal(previousIds.length, 17);
+    const timeline = await openPage(restarted, mockUrl);
+    await waitFor(() => restarted.evaluate(`
+      document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+    `, timeline));
+    assert.deepEqual(await readCounts(restarted, panel), ["17", "6", "3", "2"]);
+    assert.deepEqual(restarted.consoleErrors, []);
+    console.log("[PASS] Cumulative totals, first reasons, remounts, concurrent tabs, popup reopen and browser restart");
   } finally {
-    const closeBrowser = async (b) => {
-      if (!b) return;
-      b.client.close();
-      if (b.proc.exitCode === null) {
-        b.proc.kill("SIGTERM");
-        await new Promise((resolve) => {
-          const t = setTimeout(() => {
-            try { b.proc.kill("SIGKILL"); } catch (_) {}
-            resolve();
-          }, 3000);
-          b.proc.once("exit", () => {
-            clearTimeout(t);
-            resolve();
-          });
-        });
-      }
-    };
     await closeBrowser(prodBrowser);
     await closeBrowser(mockBrowser);
     server.close();

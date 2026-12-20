@@ -26,12 +26,13 @@
     SETTINGS: "settings",
     BLOCKED_HANDLES: "blockedHandles",
     USER_CACHE: "userCache",
-    TAB_STATS: "tabStats",
-    LAST_STATS: "lastStats",
+    CUMULATIVE_STATS: "cumulativeStats",
+    COUNTED_TWEET_IDS: "countedTweetIds",
     SIDE_PANEL_MODE: "sidePanelMode",
   });
 
   const CACHE_LIMITS = Object.freeze({
+    MAX_COUNTED_TWEETS: 5000,
     MAX_USERS: 2000,
     TTL_MS: 24 * 60 * 60 * 1000, // 24 hours
   });

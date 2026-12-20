@@ -25,8 +25,9 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
   - Reads DOM verified badges (`svg[data-testid="icon-verified"]`) directly for instant verification fallback.
 - **Safe Timeline Hiding & Live Controls**
   - **Hard Hide**: Collapses matching tweets completely without detaching React's virtualized DOM nodes.
-  - Click the hidden count for a breakdown by filter and blocklist. Click a filter name to see its explanation and edit its thresholds. Each switch works independently.
-  - The Active/Paused pill controls all filtering.
+  - The hidden count accumulates across tabs, reloads and browser restarts. Click it to see which filter first hid each post, grouped by reason. Click a filter name to see its explanation and edit its thresholds. Each switch works independently.
+  - The Active/Paused switch controls all filtering. Pausing or changing a filter leaves previous counts intact.
+  - Local storage keeps the latest 5,000 counted status IDs. Without a permalink, the key combines the handle, timestamp and first 64 text characters. An evicted ID can count again if revisited. Counting starts with this version because older per-tab snapshots lack tweet IDs.
   - **Instant Reactivity**: All toggle, threshold, and blocklist changes apply immediately to open X tabs without refreshing.
   - Optional Chrome Side Panel mode.
 
@@ -68,7 +69,7 @@ npm test
 ```text
 extension/
 ├── manifest.json       # MV3 manifest (permissions: storage, sidePanel)
-├── background.js       # Service worker: per-tab badge & sidePanel preference
+├── background.js       # Service worker: cumulative badge & sidePanel preference
 ├── interceptor.js      # MAIN-world passive fetch/XHR GraphQL interceptor
 ├── content.js          # Isolated content script: DOM parsing, filtering, quick-block UI
 ├── styles.css          # Hard-hide and quick-block button styles
@@ -78,6 +79,7 @@ extension/
     ├── defaults.js     # Settings schema & normalization
     ├── filters.js      # Blocklist, ratio, follower, weird-symbol, and image+symbol rules
     ├── graphql.js      # Recursive X GraphQL user metadata extractor
+    ├── stats.js        # Serialized hidden-post counts and bounded deduplication
     └── storage.js      # Normalization, JSON import/export, bounded LRU+TTL cache
 scripts/
 ├── generate-icons.mjs
