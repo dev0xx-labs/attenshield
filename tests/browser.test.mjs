@@ -1156,9 +1156,8 @@ async function verifyCumulativeStats(client, detailSid, popupSid, popupTargetId,
   assert.deepEqual(await readCounts(client, reopened), ["17", "6", "3", "2"]);
   const ids = await client.evaluate('chrome.storage.local.get("countedTweetIds").then(d => d.countedTweetIds)', reopened);
   assert.equal(ids.length, 17);
-  for (const id of ["9007199254740992", "9007199254740993", "9007199254740994", "manual_blocked|2026-12-01T12:00:00Z|Same text"]) {
-    assert.ok(ids.includes(id), "Expected counted ID " + id);
-  }
+  assert.ok(ids.every(id => /^[a-f0-9]{64}$/.test(id)), "Stored deduplication keys must be hashes");
+  assert.ok(!JSON.stringify(ids).includes("Same text"));
 }
 
 async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
@@ -1555,8 +1554,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.cumulativeStats?.total === 11 &&
-        d?.userCache?.ratio_bot?.followingCount === 2400
+        d?.cumulativeStats?.total === 11
       ) {
         return d;
       }
@@ -1575,10 +1573,7 @@ async function run() {
       weird_symbols: 1,
       image_symbols: 1,
     });
-    assert.ok(
-      storageAfterQuickBlock.userCache &&
-        storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
-    );
+    assert.equal(storageAfterQuickBlock.userCache, undefined);
     console.log(
       "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (11 hidden)"
     );

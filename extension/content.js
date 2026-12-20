@@ -9,12 +9,10 @@
     normalizeSettings,
   } = globalThis.XShieldDefaults;
 
-  const { evaluateTweet, normalizeHandle } =
-    globalThis.XShieldFilters;
+  const { evaluateTweet, normalizeHandle } = globalThis.XShieldFilters;
 
   const {
     normalizeHandleList,
-    pruneUserCache,
     mergeUsersIntoCache,
   } = globalThis.XShieldStorage;
 
@@ -77,9 +75,6 @@
   let settings = normalizeSettings(DEFAULT_SETTINGS);
   let handleSet = new Set();
   let userCache = {};
-  let earlyUsers = [];
-  let pendingCacheFlush = false;
-  let flushTimer = null;
   let scanScheduled = false;
   let scanFrame = null;
   let initialized = false;
@@ -534,21 +529,6 @@
     }
   }
 
-  function scheduleCacheFlush() {
-    pendingCacheFlush = true;
-    if (flushTimer) return;
-    flushTimer = setTimeout(() => {
-      flushTimer = null;
-      if (!pendingCacheFlush) return;
-      pendingCacheFlush = false;
-      try {
-        chrome.storage.local
-          .set({ [STORAGE_KEYS.USER_CACHE]: userCache })
-          .catch(() => {});
-      } catch (_) {}
-    }, 400);
-  }
-
   // Receive passive user metadata from MAIN-world interceptor
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
@@ -563,64 +543,18 @@
       return;
     }
 
-    if (!initialized) {
-      earlyUsers.push(...data.users);
-      userCache = mergeUsersIntoCache(userCache, data.users, Date.now());
-      return;
-    }
     userCache = mergeUsersIntoCache(userCache, data.users, Date.now());
-    scheduleCacheFlush();
-    scheduleScan();
+    if (initialized) scheduleScan();
   });
 
   async function loadState() {
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
-      STORAGE_KEYS.USER_CACHE,
     ]);
 
     settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
     handleSet = new Set(normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]));
-    const storedCache = pruneUserCache(data[STORAGE_KEYS.USER_CACHE], Date.now());
-    const hadEarlyUsers = earlyUsers.length > 0;
-    userCache = hadEarlyUsers
-      ? mergeUsersIntoCache(storedCache, earlyUsers, Date.now())
-      : storedCache;
-    earlyUsers = [];
-    if (hadEarlyUsers) {
-      scheduleCacheFlush();
-    }
-  }
-
-  function mergeExternalCache(nextVal) {
-    let changed = false;
-    const incomingList = [];
-    for (const [key, entry] of Object.entries(nextVal)) {
-      const handle = normalizeHandle(key);
-      if (!handle || !entry || typeof entry !== "object") continue;
-      const cur = userCache[handle];
-      const differs =
-        !cur ||
-        (typeof entry.followersCount === "number" &&
-          cur.followersCount !== entry.followersCount) ||
-        (typeof entry.followingCount === "number" &&
-          cur.followingCount !== entry.followingCount) ||
-        (entry.isVerified === true && cur.isVerified !== true) ||
-        (entry.name && !cur.name) ||
-        (typeof entry.bio === "string" &&
-          entry.bio.trim().length > 0 &&
-          cur.bio !== entry.bio) ||
-        (entry.hasBioHashtag === true && cur.hasBioHashtag !== true);
-      if (differs) {
-        changed = true;
-        incomingList.push({ ...entry, handle });
-      }
-    }
-    if (changed) {
-      userCache = mergeUsersIntoCache(userCache, incomingList, Date.now());
-    }
-    return changed;
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -634,15 +568,6 @@
     if (changes[STORAGE_KEYS.BLOCKED_HANDLES]) {
       handleSet = new Set(normalizeHandleList(changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue));
       shouldReevaluate = true;
-    }
-    if (changes[STORAGE_KEYS.USER_CACHE]) {
-      const nextVal = changes[STORAGE_KEYS.USER_CACHE].newValue;
-      if (!nextVal || Object.keys(nextVal).length === 0) {
-        userCache = {};
-        shouldReevaluate = true;
-      } else if (mergeExternalCache(nextVal)) {
-        shouldReevaluate = true;
-      }
     }
 
     if (shouldReevaluate && initialized) {

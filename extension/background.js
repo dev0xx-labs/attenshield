@@ -21,6 +21,7 @@ function updateBadge(count) {
 }
 
 async function initialize() {
+  await recordHidden.migrate();
   await applySidePanelPref();
   await chrome.action.setBadgeBackgroundColor({ color: "#18181c" });
   if (chrome.action.setBadgeTextColor) {

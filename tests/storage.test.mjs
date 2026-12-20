@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { DEFAULT_SETTINGS, normalizeSettings, CACHE_LIMITS } = require("../extension/lib/defaults.js");
-const { createStatsRecorder } = require("../extension/lib/stats.js");
+const { createStatsRecorder, hashKey } = require("../extension/lib/stats.js");
 const {
   normalizeHandleList,
   parseHandlesInput,
@@ -310,6 +310,7 @@ function fakeLocalStorage() {
     data: {},
     writes: 0,
     async get() { return structuredClone(this.data); },
+    async remove(key) { delete this.data[key]; },
     async set(values) {
       this.writes++;
       Object.assign(this.data, structuredClone(values));
@@ -330,7 +331,7 @@ test("concurrent tabs and restarted workers count each tweet once under its firs
   assert.equal(stats.reasons.ratio, 1);
   assert.equal(stats.reasons.bio_link, 40);
   assert.equal(stats.reasons.blocklist, 0);
-  assert.equal(storage.writes, 40);
+  assert.equal(storage.writes, 41);
   assert.equal(storage.data.countedTweetIds.length, 41);
 });
 
@@ -340,7 +341,7 @@ test("the counted ID window stays bounded without reducing historical totals", a
   const count = CACHE_LIMITS.MAX_COUNTED_TWEETS + 2;
   await record(Array.from({ length: count }, (_, n) => ({ key: String(n), reason: "follow_farm" })));
   assert.equal(storage.data.countedTweetIds.length, count - 2);
-  assert.equal(storage.data.countedTweetIds[0], "2");
+  assert.equal(storage.data.countedTweetIds[0], await hashKey("2"));
   const stats = await record([{ key: "2", reason: "ratio" }]);
   assert.equal(stats.total, count);
   assert.equal(stats.reasons.follow_farm, count);
@@ -382,4 +383,26 @@ test("bundled blocklist installs once, preserves custom accounts and respects re
   await installDefaultBlocklist(fresh, async () => { throw Error("must not reload"); });
   assert.equal(fresh.data.blockedHandles.length, 826);
   assert.ok(!fresh.data.blockedHandles.includes(dataset.accounts[0].handle));
+});
+
+
+test("privacy migration removes profiles and hashes legacy deduplication keys without losing counts", async () => {
+  const storage = fakeLocalStorage();
+  const textKey = "someuser|2026-12-01|a private post excerpt";
+  storage.data = {
+    userCache: { someuser: { bio: "a biography" } },
+    countedTweetIds: [textKey, "123456789"],
+    cumulativeStats: { total: 2, reasons: { blocklist: 2 } },
+    blockedHandles: ["custom"], settings: { enabled: false },
+  };
+  const record = createStatsRecorder(storage);
+  await record.migrate();
+  assert.equal(storage.data.userCache, undefined);
+  assert.deepEqual(storage.data.countedTweetIds, await Promise.all([textKey, "123456789"].map(hashKey)));
+  assert.equal(storage.data.cumulativeStats.total, 2);
+  assert.deepEqual(storage.data.blockedHandles, ["custom"]);
+  assert.deepEqual(storage.data.settings, { enabled: false });
+  await record([{ key: textKey, reason: "blocklist" }, { key: "new post text", reason: "blocklist" }]);
+  assert.equal(storage.data.cumulativeStats.total, 3);
+  assert.ok(!JSON.stringify(storage.data).includes("post text"));
 });

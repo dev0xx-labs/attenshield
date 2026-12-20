@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X Shield",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Hide posts from blocked handles and filter spam on X. All settings and filtering stay in your browser.",
   "permissions": [
     "storage",
