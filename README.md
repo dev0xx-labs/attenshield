@@ -1,4 +1,6 @@
-<img src="extension/icons/icon128.png" alt="X Shield logo" width="96">
+<p align="center">
+  <img src="extension/icons/icon128.png" alt="X Shield logo" width="128">
+</p>
 
 # X Shield
 
