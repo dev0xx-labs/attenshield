@@ -54,6 +54,10 @@
         <span class="stat-pill-k">Low Flw</span>
         <span class="stat-pill-v mono" id="statLowFollowers">0</span>
       </div>
+      <div class="stat-pill" title="Accounts with a hashtag in bio">
+        <span class="stat-pill-k">Bio #</span>
+        <span class="stat-pill-v mono" id="statBioHashtag">0</span>
+      </div>
       <div class="stat-pill" title="Weird symbols or fancy Unicode">
         <span class="stat-pill-k">Symbols</span>
         <span class="stat-pill-v mono" id="statWeirdSymbols">0</span>
@@ -100,6 +104,17 @@
           </div>
           <label class="toggle toggle-sm">
             <input type="checkbox" id="hideLowFollowers" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="rule-card">
+          <div class="rule-info">
+            <div class="rule-title">Bio Hashtags</div>
+            <div class="rule-desc">Hide any account (verified or unverified) with a #hashtag in bio</div>
+          </div>
+          <label class="toggle toggle-sm">
+            <input type="checkbox" id="hideBioHashtag" checked />
             <span class="slider"></span>
           </label>
         </div>

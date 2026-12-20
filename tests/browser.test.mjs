@@ -293,6 +293,31 @@ function buildMockHtml() {
         <a href="/annoying_reply_guy/status/1010">10m</a>
       </article>
     </div>
+
+    <!-- 11. Verified account with #hashtag in profile_bio.description -> HIDDEN (bio_hashtag) -->
+    <div data-testid="cellInnerDiv" id="cell-bio-hashtag">
+      <article data-testid="tweet" id="tweet-bio-hashtag" data-tweet-id="1012">
+        <div data-testid="User-Name">
+          <a href="/bio_hashtag_verified"><span>Crypto Founder</span></a>
+          <svg data-testid="icon-verified" width="16" height="16"></svg>
+          <span>@bio_hashtag_verified</span>
+        </div>
+        <div data-testid="tweetText">Excited to share our Q4 roadmap today.</div>
+        <a href="/bio_hashtag_verified/status/1012">11m</a>
+      </article>
+    </div>
+
+    <!-- 12. Account with C#, #1, and URL fragment in legacy.description -> VISIBLE (no false positive) -->
+    <div data-testid="cellInnerDiv" id="cell-bio-safe">
+      <article data-testid="tweet" id="tweet-bio-safe" data-tweet-id="1013">
+        <div data-testid="User-Name">
+          <a href="/csharp_engineer"><span>CSharp Dev</span></a>
+          <span>@csharp_engineer</span>
+        </div>
+        <div data-testid="tweetText">Writing unit tests for the parser tonight.</div>
+        <a href="/csharp_engineer/status/1013">12m</a>
+      </article>
+    </div>
   </main>
 
   <script>
@@ -548,6 +573,66 @@ function buildMockGraphQLPayload() {
                                 legacy: {
                                   followers_count: 1400,
                                   friends_count: 200,
+                                  verified: false,
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: true,
+                                core: {
+                                  screen_name: "bio_hashtag_verified",
+                                  name: "Crypto Founder",
+                                },
+                                profile_bio: {
+                                  description: "Building #Web3 & #100x AI tools",
+                                },
+                                relationship_counts: {
+                                  followers: 12000,
+                                  following: 250,
+                                },
+                                verification: {
+                                  verified: true,
+                                  verified_type: "Blue",
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+                {
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: "User",
+                                is_blue_verified: false,
+                                legacy: {
+                                  screen_name: "csharp_engineer",
+                                  name: "CSharp Dev",
+                                  description:
+                                    "C# engineer, #1 coffee lover, docs at https://example.com/guide#crypto",
+                                  followers_count: 1500,
+                                  friends_count: 300,
                                   verified: false,
                                 },
                               },
@@ -962,7 +1047,7 @@ async function run() {
     });
     await client.send("Runtime.enable", {}, pageSid);
 
-    // Wait for GraphQL interception + content script evaluation to hide all 7 target tweets
+    // Wait for GraphQL interception + content script evaluation to hide all 8 target tweets
     const tweetStates = await waitFor(async () => {
       const states = await client.evaluate(
         `(() => {
@@ -974,6 +1059,8 @@ async function run() {
             "tweet-blocked-name",
             "tweet-bad-ratio",
             "tweet-low-followers",
+            "tweet-bio-hashtag",
+            "tweet-bio-safe",
             "tweet-weird-symbols",
             "tweet-image-symbols",
             "tweet-normal-photo",
@@ -995,6 +1082,7 @@ async function run() {
       if (
         states["tweet-bad-ratio"].hidden === "hard" &&
         states["tweet-verified-bad-ratio"].hidden === "hard" &&
+        states["tweet-bio-hashtag"].hidden === "hard" &&
         states["tweet-low-followers"].hidden === "hard" &&
         states["tweet-quickblock-target"].hasQuickBlockBtn
       ) {
@@ -1003,15 +1091,18 @@ async function run() {
       return null;
     }, 8000);
 
-    // Assert visible tweets remain untouched (verified low followers with healthy ratio stays visible)
+    // Assert visible tweets remain untouched (verified low followers with healthy ratio & C#/#1/URL-fragment bio stay visible)
     assert.equal(tweetStates["tweet-normal-human"].hidden, null);
     assert.equal(tweetStates["tweet-verified-low"].hidden, null);
+    assert.equal(tweetStates["tweet-bio-safe"].hidden, null);
     assert.equal(tweetStates["tweet-normal-photo"].hidden, null);
     assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
 
     // Assert every filter rule hid its exact target tweet with exact reason
     assert.equal(tweetStates["tweet-verified-bad-ratio"].hidden, "hard");
     assert.equal(tweetStates["tweet-verified-bad-ratio"].reason, "ratio");
+    assert.equal(tweetStates["tweet-bio-hashtag"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bio-hashtag"].reason, "bio_hashtag");
     assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
     assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
     assert.equal(tweetStates["tweet-blocked-name"].hidden, "hard");
@@ -1026,7 +1117,7 @@ async function run() {
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
-      "[PASS] MAIN-world GraphQL interceptor + content script hid all 7 target tweets (including verified bad-ratio) and preserved all 4 clean/verified-low-followers tweets"
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 8 target tweets (including verified bad-ratio & bio-hashtag) and preserved all 5 clean/exempt tweets"
     );
 
     // 2C. Click quick-block button on tweet-quickblock-target
@@ -1053,7 +1144,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 8 &&
+        d?.lastStats?.total === 9 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1061,11 +1152,12 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 8);
+    assert.equal(storageAfterQuickBlock.lastStats.total, 9);
     assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
       blocklist: 3,
       ratio: 2,
       low_followers: 1,
+      bio_hashtag: 1,
       weird_symbols: 1,
       image_symbols: 1,
     });
@@ -1074,7 +1166,7 @@ async function run() {
         storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
     );
     console.log(
-      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (8 hidden)"
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (9 hidden)"
     );
 
     // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
@@ -1088,23 +1180,82 @@ async function run() {
         `(() => {
           const el = document.getElementById("tweet-bad-ratio");
           const bar = el.querySelector(".xs-placeholder-bar");
-          return el.getAttribute("data-xs-hidden") === "placeholder" && bar ? bar.textContent : null;
+          const bioEl = document.getElementById("tweet-bio-hashtag");
+          const bioBar = bioEl.querySelector(".xs-placeholder-bar");
+          if (
+            el.getAttribute("data-xs-hidden") === "placeholder" &&
+            bar &&
+            bioEl.getAttribute("data-xs-hidden") === "placeholder" &&
+            bioBar
+          ) {
+            return { ratioBar: bar.textContent, bioBar: bioBar.textContent };
+          }
+          return null;
         })()`,
         pageSid
       );
       return res;
     }, 5000);
-    assert.match(placeholderCheck, /X Shield · Ratio · @ratio_bot/);
+    assert.match(placeholderCheck.ratioBar, /X Shield · Ratio · @ratio_bot/);
+    assert.match(
+      placeholderCheck.bioBar,
+      /X Shield · Bio Hashtag · @bio_hashtag_verified/
+    );
 
-    // Verify popup live stats DOM reflects 8 hidden
-    const popupTotal = await waitFor(async () => {
+    // Verify popup live stats DOM reflects 9 hidden and Bio # === 1
+    const popupStats = await waitFor(async () => {
       const val = await client.evaluate(
-        `document.getElementById("statTotal").textContent`,
+        `({ total: document.getElementById("statTotal").textContent, bio: document.getElementById("statBioHashtag").textContent })`,
         popupSid
       );
-      return val === "8" ? val : null;
+      return val.total === "9" && val.bio === "1" ? val : null;
     }, 5000);
-    assert.equal(popupTotal, "8");
+    assert.deepEqual(popupStats, { total: "9", bio: "1" });
+
+    // Toggle Bio Hashtags OFF -> @bio_hashtag_verified becomes visible and Bio # drops to 0
+    await client.evaluate(
+      `(() => {
+        const cb = document.getElementById("hideBioHashtag");
+        cb.checked = false;
+        cb.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`,
+      popupSid
+    );
+    await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === null`,
+          pageSid
+        ),
+      5000
+    );
+    const bioStatOff = await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("statBioHashtag").textContent === "0" ? "0" : null`,
+          popupSid
+        ),
+      5000
+    );
+    assert.equal(bioStatOff, "0");
+
+    // Toggle Bio Hashtags back ON -> @bio_hashtag_verified is hidden again
+    await client.evaluate(
+      `(() => {
+        const cb = document.getElementById("hideBioHashtag");
+        cb.checked = true;
+        cb.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`,
+      popupSid
+    );
+    await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "placeholder"`,
+          pageSid
+        ),
+      5000
+    );
 
     assert.equal(
       client.consoleErrors.length,

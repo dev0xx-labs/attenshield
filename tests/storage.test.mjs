@@ -176,3 +176,58 @@ test("partial profile updates never clobber existing follower/following counts, 
   assert.equal(cache.lamiin00.followingCount, 914);
   assert.equal(cache.lamiin00.isVerified, false);
 });
+
+test("user cache persists bio and hasBioHashtag without clobbering on partial updates", () => {
+  const now = 30_000_000;
+  let cache = mergeUsersIntoCache(
+    {},
+    [
+      {
+        handle: "bio_shill",
+        name: "Shill",
+        followersCount: 4000,
+        followingCount: 200,
+        isVerified: true,
+        bio: "Early #crypto & #AI investor",
+        hasBioHashtag: true,
+      },
+    ],
+    now
+  );
+  assert.equal(cache.bio_shill.bio, "Early #crypto & #AI investor");
+  assert.equal(cache.bio_shill.hasBioHashtag, true);
+
+  // Partial update with null/empty bio must not erase bio or hasBioHashtag
+  cache = mergeUsersIntoCache(
+    cache,
+    [
+      {
+        handle: "bio_shill",
+        name: "Shill",
+        followersCount: null,
+        followingCount: null,
+        isVerified: null,
+        bio: null,
+        hasBioHashtag: null,
+      },
+    ],
+    now + 1000
+  );
+  assert.equal(cache.bio_shill.bio, "Early #crypto & #AI investor");
+  assert.equal(cache.bio_shill.hasBioHashtag, true);
+
+  // Full updated bio without hashtag replaces bio and clears hasBioHashtag
+  cache = mergeUsersIntoCache(
+    cache,
+    [
+      {
+        handle: "bio_shill",
+        bio: "Systems engineer writing C# and Rust",
+        hasBioHashtag: false,
+      },
+    ],
+    now + 2000
+  );
+  assert.equal(cache.bio_shill.bio, "Systems engineer writing C# and Rust");
+  assert.equal(cache.bio_shill.hasBioHashtag, false);
+});

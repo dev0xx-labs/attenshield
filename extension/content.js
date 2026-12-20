@@ -358,7 +358,11 @@
       typeof profile.followingCount === "number" ? profile.followingCount : "?";
     const ver =
       typeof profile.isVerified === "boolean" ? String(profile.isVerified) : "?";
-    return `flw=${flw};ing=${ing};ver=${ver};${domPart}`;
+    const bioTag =
+      typeof profile.hasBioHashtag === "boolean"
+        ? `;bioTag=${profile.hasBioHashtag}`
+        : "";
+    return `flw=${flw};ing=${ing};ver=${ver};${domPart}${bioTag}`;
   }
 
   function stampDebugAttributes(tweetEl, parsed, decisionText) {
@@ -682,7 +686,11 @@
         (typeof entry.followingCount === "number" &&
           cur.followingCount !== entry.followingCount) ||
         (entry.isVerified === true && cur.isVerified !== true) ||
-        (entry.name && !cur.name);
+        (entry.name && !cur.name) ||
+        (typeof entry.bio === "string" &&
+          entry.bio.trim().length > 0 &&
+          cur.bio !== entry.bio) ||
+        (entry.hasBioHashtag === true && cur.hasBioHashtag !== true);
       if (differs) {
         changed = true;
         incomingList.push({ ...entry, handle });

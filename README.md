@@ -14,6 +14,7 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
 - **Configurable AI-Slop Filters** (all enabled by default, toggleable in popup)
   - **Following > Followers**: Hides tweets from any account (verified or unverified) with a negative follow ratio.
   - **Unverified + Low Followers**: Hides tweets from unverified accounts below a configurable follower threshold (default `400`).
+  - **Bio Hashtags**: Hides tweets from any account (verified or unverified) whose profile bio contains a `#hashtag` (excluding URL fragments, `C#`, and pure numeric tags like `#1`).
   - **Weird Symbols & Fancy Unicode**: Detects Mathematical Alphanumeric fancy fonts (`U+1D400–U+1D7FF`), enclosed alphanumerics & keycap bullets, combining-mark/zalgo spam, box-drawing/block art, decorative arrow/dingbat/emoji-bullet spam in tweet text or author display names (with configurable threshold).
   - **Image Posts + Weird Symbols**: Stricter symbol sensitivity on tweets with attached media/cards (`tweetPhoto`, `card.wrapper`, `pbs.twimg.com/media`) and image alt-text while preserving normal human photos and casual emojis.
 - **Zero-Backend Follower & Verification Extraction**
@@ -23,7 +24,7 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
 - **Safe Timeline Hiding & Live Controls**
   - **Hard Hide** (default): Collapses matching tweets completely without detaching React's virtualized DOM nodes.
   - **Collapsed Peek** (optional): Replaces hidden tweets with a subtle one-line reason bar and temporary `Peek` button.
-  - **Live Stats**: Per-tab hidden counter on the toolbar badge + breakdown by reason (`Blocklist`, `Ratio`, `Low Followers`, `Symbols`, `Image+Symbols`).
+  - **Live Stats**: Per-tab hidden counter on the toolbar badge + breakdown by reason (`Blocklist`, `Ratio`, `Low Followers`, `Bio Hashtag`, `Symbols`, `Image+Symbols`).
   - **Instant Reactivity**: All toggle, threshold, mode, and blocklist changes apply immediately to open X tabs without refreshing.
   - Optional Chrome Side Panel mode.
 

@@ -45,6 +45,46 @@
     return cleaned;
   }
 
+  const URL_STRIP_RE =
+    /\b(?:https?:\/\/|www\.)[^\s<>"')]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\/[^\s<>"')]*|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+#[^\s<>"')]*/gi;
+  const BIO_HASHTAG_RE = /(?<![\p{L}\p{N}_/])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/u;
+
+  function findBioHashtag(bio) {
+    if (typeof bio !== "string" || !bio.includes("#")) return null;
+    const stripped = bio.replace(URL_STRIP_RE, " ");
+    const match = stripped.match(BIO_HASHTAG_RE);
+    return match ? match[0] : null;
+  }
+
+  function extractEntityHashtags(node, legacy, profileBio) {
+    const candidates = [
+      profileBio &&
+        profileBio.entities &&
+        profileBio.entities.hashtags,
+      profileBio &&
+        profileBio.entities &&
+        profileBio.entities.description &&
+        profileBio.entities.description.hashtags,
+      legacy &&
+        legacy.entities &&
+        legacy.entities.description &&
+        legacy.entities.description.hashtags,
+      node.entities &&
+        node.entities.description &&
+        node.entities.description.hashtags,
+    ];
+    let sawEntitiesField = false;
+    for (const arr of candidates) {
+      if (Array.isArray(arr)) {
+        sawEntitiesField = true;
+        if (arr.length > 0) {
+          return { sawEntitiesField: true, hasHashtag: true };
+        }
+      }
+    }
+    return { sawEntitiesField, hasHashtag: false };
+  }
+
   function normalizeVerifiedType(raw) {
     if (typeof raw !== "string") return null;
     const trimmed = raw.trim();
@@ -69,6 +109,10 @@
     const verification =
       node.verification && typeof node.verification === "object"
         ? node.verification
+        : null;
+    const profileBio =
+      node.profile_bio && typeof node.profile_bio === "object"
+        ? node.profile_bio
         : null;
 
     const screenNameRaw =
@@ -142,12 +186,35 @@
         )
       : null;
 
-    // Require at least one piece of useful metadata (counts, verification, or display name)
+    const rawBio =
+      profileBio && typeof profileBio.description === "string"
+        ? profileBio.description
+        : legacy && typeof legacy.description === "string"
+          ? legacy.description
+          : core && typeof core.description === "string"
+            ? core.description
+            : typeof node.description === "string"
+              ? node.description
+              : null;
+
+    const bio = rawBio !== null ? rawBio.slice(0, 500) : null;
+    const entityTags = extractEntityHashtags(node, legacy, profileBio);
+    const hasBioHashtag = entityTags.hasHashtag
+      ? true
+      : bio !== null
+        ? Boolean(findBioHashtag(bio))
+        : entityTags.sawEntitiesField
+          ? false
+          : null;
+
+    // Require at least one piece of useful metadata (counts, verification, bio, or display name)
     if (
       followersCount === null &&
       followingCount === null &&
       isVerified === null &&
-      !displayName
+      !displayName &&
+      bio === null &&
+      hasBioHashtag === null
     ) {
       return null;
     }
@@ -159,6 +226,8 @@
       followingCount,
       isVerified,
       verifiedType,
+      bio,
+      hasBioHashtag,
     };
   }
 
@@ -193,6 +262,37 @@
             ? existing.isVerified
             : null;
 
+    const incomingHasBioText =
+      typeof incoming.bio === "string" && incoming.bio.trim().length > 0;
+    const existingHasBioText =
+      typeof existing.bio === "string" && existing.bio.trim().length > 0;
+
+    let nextBio = null;
+    let nextHasBioHashtag = null;
+    if (incomingHasBioText) {
+      nextBio = incoming.bio;
+      nextHasBioHashtag =
+        typeof incoming.hasBioHashtag === "boolean"
+          ? incoming.hasBioHashtag
+          : Boolean(findBioHashtag(incoming.bio));
+    } else {
+      nextBio = existingHasBioText
+        ? existing.bio
+        : typeof incoming.bio === "string"
+          ? incoming.bio
+          : typeof existing.bio === "string"
+            ? existing.bio
+            : null;
+      nextHasBioHashtag =
+        incoming.hasBioHashtag === true || existing.hasBioHashtag === true
+          ? true
+          : typeof incoming.hasBioHashtag === "boolean"
+            ? incoming.hasBioHashtag
+            : typeof existing.hasBioHashtag === "boolean"
+              ? existing.hasBioHashtag
+              : null;
+    }
+
     return {
       handle: existing.handle || incoming.handle,
       name: incoming.name || existing.name || null,
@@ -200,6 +300,8 @@
       followingCount: nextFollowing,
       isVerified: nextVerified,
       verifiedType: incoming.verifiedType || existing.verifiedType || null,
+      bio: nextBio,
+      hasBioHashtag: nextHasBioHashtag,
     };
   }
 
@@ -315,6 +417,7 @@
     extractUserFromCandidate,
     mergeProfiles,
     normalizeScreenName,
+    findBioHashtag,
     isTargetApiUrl,
   };
 

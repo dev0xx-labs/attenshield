@@ -113,6 +113,18 @@
   const SYMBOL_BULLET_LINE_RE =
     /^\s*(?:[\u2190-\u21FF\u2460-\u24FF\u25A0-\u25FF\u2600-\u27BF\u2B00-\u2BFF•▪▸➤↳→⇒➜◆◈★☆✦✧✓✔✅❌]|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic})/u;
 
+  // URL stripper & bio hashtag matcher (requires >= 1 Unicode letter; excludes URL fragments, C#, #1)
+  const URL_STRIP_RE =
+    /\b(?:https?:\/\/|www\.)[^\s<>"')]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\/[^\s<>"')]*|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+#[^\s<>"')]*/gi;
+  const BIO_HASHTAG_RE = /(?<![\p{L}\p{N}_/])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/u;
+
+  function findBioHashtag(bio) {
+    if (typeof bio !== "string" || !bio.includes("#")) return null;
+    const stripped = bio.replace(URL_STRIP_RE, " ");
+    const match = stripped.match(BIO_HASHTAG_RE);
+    return match ? match[0] : null;
+  }
+
   function stripVariationAndSkinTone(str) {
     return str.replace(/[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, "");
   }
@@ -393,6 +405,29 @@
       };
     }
 
+    // 4. Bio Hashtags (applies to any account, verified or unverified)
+    if (settings.hideBioHashtag) {
+      const bioText =
+        typeof tweet.bio === "string"
+          ? tweet.bio
+          : profile && typeof profile.bio === "string"
+            ? profile.bio
+            : "";
+      const matchedTag = findBioHashtag(bioText);
+      const hasCachedBioHashtag = Boolean(
+        profile && profile.hasBioHashtag === true
+      );
+      if (matchedTag || hasCachedBioHashtag) {
+        return {
+          hide: true,
+          reason: FILTER_REASONS.BIO_HASHTAG,
+          detail: matchedTag
+            ? `Bio contains hashtag ${matchedTag}`
+            : "Bio contains hashtag",
+        };
+      }
+    }
+
     // Analyze symbols across tweet text and author display name
     const textAnalysis = analyzeSymbols(tweet.text || "");
     const authorDisplay =
@@ -448,6 +483,7 @@
 
   const api = {
     analyzeSymbols,
+    findBioHashtag,
     evaluateTweet,
     buildBlocklistMatchers,
     normalizeHandle,

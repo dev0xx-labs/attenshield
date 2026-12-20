@@ -7,6 +7,7 @@
     hideUnverifiedFollowingGtFollowers: true,
     hideUnverifiedLowFollowers: true,
     minFollowersUnverified: 400,
+    hideBioHashtag: true,
     hideWeirdSymbols: true,
     weirdSymbolsThreshold: 3,
     hideImageWithSymbols: true,
@@ -32,6 +33,7 @@
     BLOCKLIST: "blocklist",
     RATIO: "ratio",
     LOW_FOLLOWERS: "low_followers",
+    BIO_HASHTAG: "bio_hashtag",
     WEIRD_SYMBOLS: "weird_symbols",
     IMAGE_SYMBOLS: "image_symbols",
   });
@@ -40,6 +42,7 @@
     blocklist: "Blocklist",
     ratio: "Ratio",
     low_followers: "Low Followers",
+    bio_hashtag: "Bio Hashtag",
     weird_symbols: "Symbols",
     image_symbols: "Image+Symbols",
   });
@@ -51,6 +54,7 @@
         blocklist: 0,
         ratio: 0,
         low_followers: 0,
+        bio_hashtag: 0,
         weird_symbols: 0,
         image_symbols: 0,
       },
@@ -91,6 +95,10 @@
         10000000,
         DEFAULT_SETTINGS.minFollowersUnverified
       ),
+      hideBioHashtag:
+        typeof src.hideBioHashtag === "boolean"
+          ? src.hideBioHashtag
+          : DEFAULT_SETTINGS.hideBioHashtag,
       hideWeirdSymbols:
         typeof src.hideWeirdSymbols === "boolean"
           ? src.hideWeirdSymbols

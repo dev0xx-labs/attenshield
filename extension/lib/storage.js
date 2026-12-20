@@ -88,6 +88,11 @@
               typeof entry.verifiedType === "string"
                 ? entry.verifiedType
                 : null,
+            bio: typeof entry.bio === "string" ? entry.bio.slice(0, 500) : null,
+            hasBioHashtag:
+              typeof entry.hasBioHashtag === "boolean"
+                ? entry.hasBioHashtag
+                : null,
             updatedAt,
           },
         ]);
@@ -115,6 +120,35 @@
       const handle = normalizeHandle(user.handle);
       if (!handle) continue;
       const prev = next[handle];
+      const incomingHasBio =
+        typeof user.bio === "string" && user.bio.trim().length > 0;
+      const prevHasBio =
+        Boolean(prev) && typeof prev.bio === "string" && prev.bio.trim().length > 0;
+
+      const mergedBio = incomingHasBio
+        ? user.bio.slice(0, 500)
+        : prevHasBio
+          ? prev.bio
+          : typeof user.bio === "string"
+            ? user.bio.slice(0, 500)
+            : prev && typeof prev.bio === "string"
+              ? prev.bio
+              : null;
+
+      const mergedHasBioHashtag = incomingHasBio
+        ? typeof user.hasBioHashtag === "boolean"
+          ? user.hasBioHashtag
+          : prev
+            ? prev.hasBioHashtag
+            : null
+        : user.hasBioHashtag === true || (prev && prev.hasBioHashtag === true)
+          ? true
+          : typeof user.hasBioHashtag === "boolean"
+            ? user.hasBioHashtag
+            : prev
+              ? prev.hasBioHashtag
+              : null;
+
       next[handle] = {
         handle,
         name: user.name || (prev && prev.name) || null,
@@ -141,6 +175,8 @@
                 ? prev.isVerified
                 : null,
         verifiedType: user.verifiedType || (prev && prev.verifiedType) || null,
+        bio: mergedBio,
+        hasBioHashtag: mergedHasBioHashtag,
         updatedAt: now,
       };
     }

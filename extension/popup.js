@@ -59,6 +59,7 @@
     $("statBlocklist").textContent = String(r.blocklist || 0);
     $("statRatio").textContent = String(r.ratio || 0);
     $("statLowFollowers").textContent = String(r.low_followers || 0);
+    $("statBioHashtag").textContent = String(r.bio_hashtag || 0);
     $("statWeirdSymbols").textContent = String(r.weird_symbols || 0);
     $("statImageSymbols").textContent = String(r.image_symbols || 0);
   }
@@ -68,6 +69,7 @@
     $("hideRatio").checked = s.hideUnverifiedFollowingGtFollowers;
     $("hideLowFollowers").checked = s.hideUnverifiedLowFollowers;
     $("minFollowers").value = String(s.minFollowersUnverified);
+    $("hideBioHashtag").checked = s.hideBioHashtag;
     $("hideWeirdSymbols").checked = s.hideWeirdSymbols;
     $("symbolsThreshold").value = String(s.weirdSymbolsThreshold);
     $("hideImageSymbols").checked = s.hideImageWithSymbols;
@@ -334,6 +336,12 @@
     $("minFollowers").addEventListener("change", () => {
       saveSettings({
         minFollowersUnverified: Number($("minFollowers").value),
+      });
+    });
+
+    $("hideBioHashtag").addEventListener("change", () => {
+      saveSettings({
+        hideBioHashtag: $("hideBioHashtag").checked,
       });
     });
 

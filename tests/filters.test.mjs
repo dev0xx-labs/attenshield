@@ -4,7 +4,11 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const { DEFAULT_SETTINGS, FILTER_REASONS } = require("../extension/lib/defaults.js");
-const { evaluateTweet, analyzeSymbols } = require("../extension/lib/filters.js");
+const {
+  evaluateTweet,
+  analyzeSymbols,
+  findBioHashtag,
+} = require("../extension/lib/filters.js");
 
 function makeConfig(overrides = {}) {
   return {
@@ -462,4 +466,95 @@ test("reproduces live TweetDetail reply @lAmiin00 (unverified, 914 following > 5
   );
   assert.equal(res.hide, true);
   assert.equal(res.reason, FILTER_REASONS.RATIO);
+});
+
+test("bio hashtag rule hides verified and unverified accounts with hashtags and avoids URL/C#/#1 false positives", () => {
+  const cfg = makeConfig();
+
+  // Direct helper checks
+  assert.equal(findBioHashtag("Building #crypto and #Web3"), "#crypto");
+  assert.equal(findBioHashtag("Exploring #AI agents"), "#AI");
+  assert.equal(findBioHashtag("Hunting #100x gems"), "#100x");
+  assert.equal(findBioHashtag("Docs: https://example.com/page#anchor"), null);
+  assert.equal(findBioHashtag("Visit www.example.com/docs#crypto"), null);
+  assert.equal(findBioHashtag("See example.com#web3 for details"), null);
+  assert.equal(findBioHashtag("Senior C# and F# developer"), null);
+  assert.equal(findBioHashtag("Ranked #1 in #2026"), null);
+  assert.equal(findBioHashtag("Path foo/#bar should not match"), null);
+
+  // Verified account with bio hashtag -> HIDDEN (bio_hashtag)
+  const verifiedBioTag = evaluateTweet(
+    {
+      authorHandle: "verified_shill",
+      text: "Normal tweet text",
+      domVerified: true,
+      profile: {
+        followersCount: 15000,
+        followingCount: 200,
+        isVerified: true,
+        bio: "Founder | #AI #Web3",
+        hasBioHashtag: true,
+      },
+    },
+    cfg
+  );
+  assert.equal(verifiedBioTag.hide, true);
+  assert.equal(verifiedBioTag.reason, FILTER_REASONS.BIO_HASHTAG);
+  assert.match(verifiedBioTag.detail, /#AI/);
+
+  // Entity-only bio hashtag (hasBioHashtag=true, bio=null) -> HIDDEN
+  const entityOnly = evaluateTweet(
+    {
+      authorHandle: "entity_shill",
+      text: "gm",
+      domVerified: false,
+      profile: {
+        followersCount: 5000,
+        followingCount: 100,
+        isVerified: false,
+        bio: null,
+        hasBioHashtag: true,
+      },
+    },
+    cfg
+  );
+  assert.equal(entityOnly.hide, true);
+  assert.equal(entityOnly.reason, FILTER_REASONS.BIO_HASHTAG);
+
+  // URL fragment, C#, and #1 in bio -> NOT hidden
+  const safeBio = evaluateTweet(
+    {
+      authorHandle: "csharp_dev",
+      text: "Just merged a PR",
+      domVerified: false,
+      profile: {
+        followersCount: 1200,
+        followingCount: 300,
+        isVerified: false,
+        bio: "C# developer, #1 coffee fan. https://mysite.dev/about#crypto",
+        hasBioHashtag: false,
+      },
+    },
+    cfg
+  );
+  assert.equal(safeBio.hide, false);
+
+  // Disabling hideBioHashtag allows bio-hashtag accounts
+  const disabledCfg = makeConfig({ settings: { hideBioHashtag: false } });
+  const allowedWhenOff = evaluateTweet(
+    {
+      authorHandle: "verified_shill",
+      text: "Normal tweet text",
+      domVerified: true,
+      profile: {
+        followersCount: 15000,
+        followingCount: 200,
+        isVerified: true,
+        bio: "Founder | #AI #Web3",
+        hasBioHashtag: true,
+      },
+    },
+    disabledCfg
+  );
+  assert.equal(allowedWhenOff.hide, false);
 });

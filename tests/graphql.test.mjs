@@ -98,6 +98,8 @@ test("extracts modern core + legacy user shapes from realistic HomeTimeline Grap
     followingCount: 980,
     isVerified: false,
     verifiedType: null,
+    bio: null,
+    hasBioHashtag: null,
   });
 
   assert.deepEqual(byHandle.get("legacyverified"), {
@@ -107,6 +109,8 @@ test("extracts modern core + legacy user shapes from realistic HomeTimeline Grap
     followingCount: 320,
     isVerified: true,
     verifiedType: null,
+    bio: null,
+    hasBioHashtag: null,
   });
 });
 
@@ -364,6 +368,8 @@ test("extracts X 2026 TweetDetail relationship_counts + core schema without lega
     followingCount: 914,
     isVerified: false,
     verifiedType: null,
+    bio: null,
+    hasBioHashtag: null,
   });
   assert.deepEqual(byHandle.get("k_e_nt_a"), {
     handle: "k_e_nt_a",
@@ -372,6 +378,8 @@ test("extracts X 2026 TweetDetail relationship_counts + core schema without lega
     followingCount: 310,
     isVerified: true,
     verifiedType: "Blue",
+    bio: null,
+    hasBioHashtag: null,
   });
 });
 
@@ -438,4 +446,109 @@ test("walks large TweetDetail payloads past heavy telemetry/media noise without 
   assert.equal(users[0].handle, "latereplyuser");
   assert.equal(users[0].followersCount, 120);
   assert.equal(users[0].followingCount, 800);
+});
+
+test("extracts bio from profile_bio.description, legacy.description, core.description, and entities.description.hashtags without clobbering", () => {
+  const payload = {
+    entries: [
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: true,
+            core: { screen_name: "ModernBioTag", name: "Modern Bio" },
+            profile_bio: { description: "Building #AI and #100x agents" },
+            relationship_counts: { followers: 5000, following: 200 },
+          },
+        },
+      },
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: false,
+            legacy: {
+              screen_name: "LegacyBioTag",
+              name: "Legacy Bio",
+              description: "DeFi & #Web3 builder",
+              followers_count: 1800,
+              friends_count: 300,
+            },
+          },
+        },
+      },
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            core: {
+              screen_name: "CoreBioSafe",
+              name: "Core Bio",
+              description: "C# engineer, #1 fan, docs at https://example.com/guide#crypto",
+            },
+            relationship_counts: { followers: 1200, following: 200 },
+          },
+        },
+      },
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            is_blue_verified: true,
+            core: { screen_name: "EntityOnlyTag", name: "Entity Tag" },
+            relationship_counts: { followers: 9000, following: 100 },
+            legacy: {
+              entities: {
+                description: {
+                  hashtags: [{ text: "crypto", indices: [0, 7] }],
+                },
+              },
+            },
+          },
+        },
+      },
+      // Subsequent partial update for ModernBioTag without bio MUST NOT clobber existing bio/hasBioHashtag
+      {
+        user_results: {
+          result: {
+            __typename: "User",
+            core: { screen_name: "ModernBioTag", name: "Modern Bio" },
+            legacy: { default_profile: true },
+          },
+        },
+      },
+    ],
+  };
+
+  const users = extractUsersFromPayload(payload);
+  const byHandle = new Map(users.map((u) => [u.handle, u]));
+
+  assert.equal(byHandle.get("modernbiotag").bio, "Building #AI and #100x agents");
+  assert.equal(byHandle.get("modernbiotag").hasBioHashtag, true);
+
+  assert.equal(byHandle.get("legacybiotag").bio, "DeFi & #Web3 builder");
+  assert.equal(byHandle.get("legacybiotag").hasBioHashtag, true);
+
+  assert.equal(
+    byHandle.get("corebiosafe").bio,
+    "C# engineer, #1 fan, docs at https://example.com/guide#crypto"
+  );
+  assert.equal(byHandle.get("corebiosafe").hasBioHashtag, false);
+
+  assert.equal(byHandle.get("entityonlytag").bio, null);
+  assert.equal(byHandle.get("entityonlytag").hasBioHashtag, true);
+
+  // Explicit mergeProfiles check: partial update with empty/null bio does not clobber
+  const merged = mergeProfiles(byHandle.get("modernbiotag"), {
+    handle: "modernbiotag",
+    name: "Modern Bio",
+    followersCount: null,
+    followingCount: null,
+    isVerified: null,
+    verifiedType: null,
+    bio: "",
+    hasBioHashtag: false,
+  });
+  assert.equal(merged.bio, "Building #AI and #100x agents");
+  assert.equal(merged.hasBioHashtag, true);
 });
