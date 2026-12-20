@@ -1,4 +1,4 @@
-importScripts("lib/defaults.js", "lib/stats.js");
+importScripts("lib/defaults.js", "lib/storage.js", "lib/default-blocklist-migration.js", "lib/stats.js");
 
 const { STORAGE_KEYS } = globalThis.XShieldDefaults;
 
@@ -30,7 +30,17 @@ async function initialize() {
   updateBadge(data[STORAGE_KEYS.CUMULATIVE_STATS]?.total);
 }
 
-chrome.runtime.onInstalled.addListener(initialize);
+chrome.runtime.onInstalled.addListener(() => {
+  globalThis.XShieldBlocklistMigration.installDefaultBlocklist(
+    chrome.storage.local,
+    async () => {
+      const response = await fetch(chrome.runtime.getURL("lib/default-blocklist.json"));
+      if (!response.ok) throw new Error("Could not load bundled blocklist");
+      return (await response.json()).accounts;
+    }
+  ).catch(console.error);
+  initialize();
+});
 chrome.runtime.onStartup.addListener(initialize);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

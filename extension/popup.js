@@ -146,7 +146,8 @@
       return;
     }
 
-    for (const item of filtered) {
+    const fragment = document.createDocumentFragment();
+    for (const item of filtered.slice(0, 100)) {
       const chip = document.createElement("div");
       chip.className = "chip";
 
@@ -164,7 +165,14 @@
 
       chip.appendChild(span);
       chip.appendChild(del);
-      container.appendChild(chip);
+      fragment.appendChild(chip);
+    }
+    container.appendChild(fragment);
+    if (filtered.length > 100) {
+      const hint = document.createElement("div");
+      hint.className = "empty-state";
+      hint.textContent = `Showing 100 of ${filtered.length}. Search to find more.`;
+      container.appendChild(hint);
     }
   }
 

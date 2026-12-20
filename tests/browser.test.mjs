@@ -1335,6 +1335,24 @@ async function run() {
       5000
     );
 
+    await waitFor(() => client.evaluate(`chrome.storage.local.get("blockedHandles").then(d => d.blockedHandles?.length === 827)`, popupSid), 5000);
+    await waitFor(() => client.evaluate(`document.getElementById("blocklistTotalCount").textContent === "827"`, popupSid), 5000);
+    assert.equal(await client.evaluate(`document.querySelectorAll(".chip").length`, popupSid), 100);
+    const { targetId: sideTarget } = await client.send("Target.createTarget", { url: `chrome-extension://${extId}/popup.html?sidepanel=1` });
+    const { sessionId: sideSid } = await client.send("Target.attachToTarget", { targetId: sideTarget, flatten: true });
+    await client.send("Runtime.enable", {}, sideSid);
+    await waitFor(() => client.evaluate(`document.body.dataset.xsReady === "true" && document.getElementById("blocklistTotalCount").textContent === "827"`, sideSid), 5000);
+    assert.equal(await client.evaluate(`document.querySelectorAll(".chip").length`, sideSid), 100);
+    await client.send("Target.closeTarget", { targetId: sideTarget });
+    const defaultHandle = await client.evaluate(`chrome.storage.local.get("blockedHandles").then(d => d.blockedHandles[500])`, popupSid);
+    await client.evaluate(`(() => { const search = document.getElementById("blockSearch"); search.value = ${JSON.stringify(defaultHandle)}; search.dispatchEvent(new Event("input")); document.querySelector(".chip-del[data-item=" + JSON.stringify(${JSON.stringify(defaultHandle)}) + "]").click(); })()`, popupSid);
+    await waitFor(() => client.evaluate(`chrome.storage.local.get("blockedHandles").then(d => d.blockedHandles.length === 826 && !d.blockedHandles.includes(${JSON.stringify(defaultHandle)}))`, popupSid), 5000);
+    await client.send("Page.reload", {}, popupSid);
+    await waitFor(() => client.evaluate(`document.body.dataset.xsReady === "true" && document.getElementById("blocklistTotalCount").textContent === "826"`, popupSid), 5000);
+    await client.evaluate(`chrome.storage.local.set({blockedHandles: []})`, popupSid);
+    await waitFor(() => client.evaluate(`document.getElementById("blocklistTotalCount").textContent === "0"`, popupSid), 5000);
+    console.log("[PASS] 827 defaults loaded, searchable, and removal persisted after reload");
+
     await verifyPopupControls(client, popupSid);
     await client.evaluate(`document.querySelector('[data-rule="low-followers"] button').click()`, popupSid);
     await waitFor(() => client.evaluate(

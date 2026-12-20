@@ -359,3 +359,27 @@ test("failed commits can be retried without stalling or duplicating later report
   assert.equal(stats.total, 1);
   assert.equal(stats.reasons.blocklist, 1);
 });
+
+test("bundled blocklist installs once, preserves custom accounts and respects removals", async () => {
+  const { installDefaultBlocklist } = require("../extension/lib/default-blocklist-migration.js");
+  const dataset = require("../extension/lib/default-blocklist.json");
+  const { evaluateTweet } = require("../extension/lib/filters.js");
+  assert.equal(dataset.accounts.length, 827);
+  assert.equal(new Set(dataset.accounts.map(a => a.handle)).size, 827);
+  const storage = fakeLocalStorage();
+  storage.data.blockedHandles = ["@CustomUser"];
+  await installDefaultBlocklist(storage, async () => dataset.accounts);
+  assert.equal(storage.data.blockedHandles.length, 828);
+  assert.ok(storage.data.blockedHandles.includes("customuser"));
+  assert.ok(storage.data.blockedHandles.includes(dataset.accounts[0].handle));
+  const fresh = fakeLocalStorage();
+  await installDefaultBlocklist(fresh, async () => dataset.accounts);
+  assert.equal(fresh.data.blockedHandles.length, 827);
+  const result = evaluateTweet({ authorHandle: dataset.accounts[0].handle, text: "hello" },
+    { settings: DEFAULT_SETTINGS, blockedHandles: fresh.data.blockedHandles });
+  assert.equal(result.reason, "blocklist");
+  fresh.data.blockedHandles.shift();
+  await installDefaultBlocklist(fresh, async () => { throw Error("must not reload"); });
+  assert.equal(fresh.data.blockedHandles.length, 826);
+  assert.ok(!fresh.data.blockedHandles.includes(dataset.accounts[0].handle));
+});
