@@ -193,14 +193,14 @@ function buildMockHtml() {
       </article>
     </div>
 
-    <!-- 4. Manually blocked display name -> HIDDEN (blocklist) -->
-    <div data-testid="cellInnerDiv" id="cell-blocked-name">
-      <article data-testid="tweet" id="tweet-blocked-name" data-tweet-id="1004">
+    <!-- 4. Legacy substring match with an unlisted handle -> VISIBLE -->
+    <div data-testid="cellInnerDiv" id="cell-legacy-match">
+      <article data-testid="tweet" id="tweet-legacy-match" data-tweet-id="1004">
         <div data-testid="User-Name">
           <a href="/random_handle_4"><span>John | AI Alpha Insider</span></a>
           <span>@random_handle_4</span>
         </div>
-        <div data-testid="tweetText">Regular text from a blocked display name.</div>
+        <div data-testid="tweetText">Regular text from an unlisted handle.</div>
         <a href="/random_handle_4/status/1004">4m</a>
       </article>
     </div>
@@ -1038,21 +1038,29 @@ async function verifyPopupControls(client, sid) {
     }, sid);
     const layout = await evaluate(`(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      document.getElementById("tabBlocklist").click();
+      const blocklist = document.body.scrollWidth === innerWidth &&
+        rect(".blocklist-controls").width === innerWidth && rect("#blockList").width === innerWidth &&
+        rect("#blockList").bottom === innerHeight;
+      document.getElementById("tabFilters").click();
       const icon = rect("#sidePanelBtn");
       return {
+        blocklist,
         fluid: document.body.scrollWidth === innerWidth &&
-          [".header", ".telemetry", ".tabs", ".rule-row", ".panel-footer"]
+          [".header", ".telemetry", ".tabs", ".rule-row", ".rule-list"]
             .every(s => rect(s).left === 0 && rect(s).right === innerWidth),
+        fillsPanel: Math.abs(rect(".rule-row:last-child").bottom - innerHeight) < 1,
         corner: innerWidth - icon.right < 30 && icon.top < 20 &&
           icon.bottom < rect("#statusPill").top &&
           document.querySelectorAll("header button, header input").length === 1,
       };
     })()`);
-    assert.deepEqual(layout, { fluid: true, corner: true }, "Popup at " + width);
+    assert.deepEqual(layout, { blocklist: true, fluid: true, fillsPanel: true, corner: true }, "Popup at " + width);
   }
   await client.send("Emulation.clearDeviceMetricsOverride", {}, sid);
 
-  assert.equal(await evaluate(`document.querySelector("#tuningSection, #activeRulesSummary") === null &&
+  assert.equal(await evaluate(`document.querySelector("#tuningSection, #activeRulesSummary, footer, .segmented, .subtabs, #resetDefaultsBtn, #clearCacheBtn, #cacheCount") === null &&
+    !/\\b(Peek|Hard|Reset|cached|Names)\\b/i.test(document.body.textContent) &&
     !document.body.textContent.includes("RULES") && document.querySelectorAll(".rule-row").length === 8 &&
     document.querySelectorAll(".disclosure[inert]").length === 9 &&
     document.getElementById("minFollowers").closest(".disclosure").offsetHeight === 0`), true);
@@ -1238,7 +1246,7 @@ async function run() {
     );
     const { client, extId } = mockBrowser;
 
-    // 2A. Open popup.html, add blocked handle + blocked name, edit threshold, reload & verify persistence
+    // 2A. Open popup.html, add and search handles, edit threshold, reload & verify persistence
     const { targetId: popupTargetId } = await client.send("Target.createTarget", {
       url: `chrome-extension://${extId}/popup.html`,
     });
@@ -1270,11 +1278,7 @@ async function run() {
 
         document.getElementById("tabBlocklist").click();
         const blockInput = document.getElementById("blockInput");
-        blockInput.value = "@Manual_Blocked";
-        document.getElementById("addBlockBtn").click();
-
-        document.getElementById("subTabNames").click();
-        blockInput.value = "AI Alpha";
+        blockInput.value = "@Manual_Blocked, @temp, @TEMP";
         document.getElementById("addBlockBtn").click();
       })()`,
       popupSid
@@ -1282,15 +1286,38 @@ async function run() {
 
     await waitFor(async () => {
       const saved = await client.evaluate(
-        `new Promise(r => chrome.storage.local.get(["settings","blockedHandles","blockedNames"], r))`,
+        `new Promise(r => chrome.storage.local.get(["settings","blockedHandles"], r))`,
         popupSid
       );
       return (
         saved?.settings?.minFollowersUnverified === 450 &&
         saved?.blockedHandles?.includes("manual_blocked") &&
-        saved?.blockedNames?.includes("AI Alpha")
+        saved?.blockedHandles?.includes("temp")
       );
     }, 5000);
+
+    assert.deepEqual(await client.evaluate(`(() => {
+      const search = document.getElementById("blockSearch");
+      search.value = "@TEM";
+      search.dispatchEvent(new Event("input"));
+      const chips = Array.from(document.querySelectorAll(".chip-text"), chip => chip.textContent);
+      document.querySelector(".chip-del").click();
+      return chips;
+    })()`, popupSid), ["@temp"]);
+    await waitFor(() => client.evaluate(`
+      document.querySelector(".empty-state")?.textContent === "No matching handles" &&
+      chrome.storage.local.get("blockedHandles").then(({blockedHandles}) =>
+        blockedHandles.length === 1 && blockedHandles[0] === "manual_blocked")
+    `, popupSid), 3000);
+
+    // Simulate an upgrade with obsolete keys still present in the profile.
+    await client.evaluate(`(async () => {
+      const { settings } = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({
+        blockedNames: ["AI Alpha"],
+        settings: { ...settings, hideMode: "placeholder" },
+      });
+    })()`, popupSid);
 
     // Reload popup and verify persistence
     await client.send("Page.reload", {}, popupSid);
@@ -1301,7 +1328,7 @@ async function run() {
             const minEl = document.getElementById("minFollowers");
             const countEl = document.getElementById("blocklistTotalCount");
             if (!minEl || !countEl) return null;
-            if (minEl.value === "450" && countEl.textContent === "2" &&
+            if (minEl.value === "450" && countEl.textContent === "1" &&
                 document.getElementById("hintLowReach").textContent === "< 450" &&
                 document.getElementById("detailsLowFollowers").inert) {
               return { minFollowers: minEl.value, blocklistCount: countEl.textContent };
@@ -1312,17 +1339,8 @@ async function run() {
         ),
       5000
     );
-    assert.deepEqual(persisted, { minFollowers: "450", blocklistCount: "2" });
+    assert.deepEqual(persisted, { minFollowers: "450", blocklistCount: "1" });
 
-    // Restore threshold to default 400
-    await client.evaluate(
-      `(() => {
-        const inp = document.getElementById("minFollowers");
-        inp.value = "400";
-        inp.dispatchEvent(new Event("change", { bubbles: true }));
-      })()`,
-      popupSid
-    );
     console.log("[PASS] Popup UI renders, edits settings/blocklist, and persists across reload");
 
     // 2B. Open local mock X timeline page (127.0.0.1)
@@ -1335,7 +1353,7 @@ async function run() {
     });
     await client.send("Runtime.enable", {}, pageSid);
 
-    // Wait for GraphQL interception + content script evaluation to hide all 8 target tweets
+    // Wait for GraphQL interception + content script evaluation to hide all 10 target tweets
     const tweetStates = await waitFor(async () => {
       const states = await client.evaluate(
         `(() => {
@@ -1344,7 +1362,7 @@ async function run() {
             "tweet-verified-low",
             "tweet-verified-bad-ratio",
             "tweet-blocked-handle",
-            "tweet-blocked-name",
+            "tweet-legacy-match",
             "tweet-bot-ratio",
             "tweet-follow-farm",
             "tweet-bad-ratio",
@@ -1407,8 +1425,8 @@ async function run() {
     assert.equal(tweetStates["tweet-bio-link"].reason, "bio_link");
     assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
     assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
-    assert.equal(tweetStates["tweet-blocked-name"].hidden, "hard");
-    assert.equal(tweetStates["tweet-blocked-name"].reason, "blocklist");
+    assert.equal(tweetStates["tweet-legacy-match"].hidden, null);
+    assert.equal(tweetStates["tweet-legacy-match"].reason, null);
     assert.equal(tweetStates["tweet-bad-ratio"].hidden, "hard");
     assert.equal(tweetStates["tweet-bad-ratio"].reason, "ratio");
     assert.equal(tweetStates["tweet-low-followers"].hidden, "hard");
@@ -1419,7 +1437,7 @@ async function run() {
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
-      "[PASS] MAIN-world GraphQL interceptor + content script hid all 11 target tweets (including Bio Links pump.fun, Bot Ratio, Follow Farm @Drac0logic, verified Bad Ratio & Bio Tags) and preserved all 6 clean/exempt tweets"
+      "[PASS] MAIN-world GraphQL interceptor + content script hid all 10 target tweets (including Bio Links pump.fun, Bot Ratio, Follow Farm @Drac0logic, verified Bad Ratio & Bio Tags) and preserved all 7 clean/exempt tweets"
     );
 
     // 2C. Click quick-block button on tweet-quickblock-target
@@ -1446,7 +1464,7 @@ async function run() {
       );
       if (
         d?.blockedHandles?.includes("annoying_reply_guy") &&
-        d?.lastStats?.total === 12 &&
+        d?.lastStats?.total === 11 &&
         d?.userCache?.ratio_bot?.followingCount === 2400
       ) {
         return d;
@@ -1454,9 +1472,9 @@ async function run() {
       return null;
     }, 5000);
 
-    assert.equal(storageAfterQuickBlock.lastStats.total, 12);
+    assert.equal(storageAfterQuickBlock.lastStats.total, 11);
     assert.deepEqual(storageAfterQuickBlock.lastStats.reasons, {
-      blocklist: 3,
+      blocklist: 2,
       bot_ratio: 1,
       follow_farm: 1,
       ratio: 2,
@@ -1471,73 +1489,18 @@ async function run() {
         storageAfterQuickBlock.userCache.ratio_bot?.followingCount === 2400
     );
     console.log(
-      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (12 hidden)"
+      "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (11 hidden)"
     );
 
-    // 2D. Switch Hide Mode to placeholder in popup -> verify live update on open page without refresh
-    await client.evaluate(
-      `document.getElementById("modePlaceholder").click()`,
-      popupSid
-    );
+    // 2D. Legacy preferences cannot override hard hiding or introduce banners.
+    assert.equal(await client.evaluate(`(() => {
+      const hidden = [...document.querySelectorAll("[data-xs-hidden]")];
+      return hidden.length === 11 && hidden.every(el =>
+        el.dataset.xsHidden === "hard" && el.getBoundingClientRect().height === 0
+      ) && !document.querySelector(".xs-placeholder-bar, .xs-peek-btn");
+    })()`, pageSid), true);
 
-    const placeholderCheck = await waitFor(async () => {
-      const res = await client.evaluate(
-        `(() => {
-          const el = document.getElementById("tweet-bad-ratio");
-          const bar = el.querySelector(".xs-placeholder-bar");
-          const bioEl = document.getElementById("tweet-bio-hashtag");
-          const bioBar = bioEl.querySelector(".xs-placeholder-bar");
-          const linkEl = document.getElementById("tweet-bio-link");
-          const linkBar = linkEl.querySelector(".xs-placeholder-bar");
-          const botEl = document.getElementById("tweet-bot-ratio");
-          const botBar = botEl.querySelector(".xs-placeholder-bar");
-          const farmEl = document.getElementById("tweet-follow-farm");
-          const farmBar = farmEl.querySelector(".xs-placeholder-bar");
-          if (
-            el.getAttribute("data-xs-hidden") === "placeholder" &&
-            bar &&
-            bioEl.getAttribute("data-xs-hidden") === "placeholder" &&
-            bioBar &&
-            linkEl.getAttribute("data-xs-hidden") === "placeholder" &&
-            linkBar &&
-            botEl.getAttribute("data-xs-hidden") === "placeholder" &&
-            botBar &&
-            farmEl.getAttribute("data-xs-hidden") === "placeholder" &&
-            farmBar
-          ) {
-            return {
-              ratioBar: bar.textContent,
-              bioBar: bioBar.textContent,
-              linkBar: linkBar.textContent,
-              botBar: botBar.textContent,
-              farmBar: farmBar.textContent,
-            };
-          }
-          return null;
-        })()`,
-        pageSid
-      );
-      return res;
-    }, 5000);
-    assert.match(placeholderCheck.ratioBar, /X Shield · Bad Ratio · @ratio_bot/);
-    assert.match(
-      placeholderCheck.bioBar,
-      /X Shield · Bio Tags · @bio_hashtag_verified/
-    );
-    assert.match(
-      placeholderCheck.linkBar,
-      /X Shield · Bio Links · @trench_pump/
-    );
-    assert.match(
-      placeholderCheck.botBar,
-      /X Shield · Bot Ratio · @bot_ratio_acct/
-    );
-    assert.match(
-      placeholderCheck.farmBar,
-      /X Shield · Follow Farm · @drac0logic/
-    );
-
-    // Verify popup live stats DOM reflects 12 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
+    // Verify popup live stats DOM reflects 11 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
     const popupStats = await waitFor(async () => {
       const val = await client.evaluate(
         `({
@@ -1549,11 +1512,11 @@ async function run() {
         })`,
         popupSid
       );
-      return val.total === "12" && val.bot === "1" && val.farm === "1" && val.tags === "1" && val.links === "1"
+      return val.total === "11" && val.bot === "1" && val.farm === "1" && val.tags === "1" && val.links === "1"
         ? val
         : null;
     }, 5000);
-    assert.deepEqual(popupStats, { total: "12", bot: "1", farm: "1", tags: "1", links: "1" });
+    assert.deepEqual(popupStats, { total: "11", bot: "1", farm: "1", tags: "1", links: "1" });
 
     // Toggle Bio Tags OFF -> @bio_hashtag_verified becomes visible and Bio Links stays at 1
     await client.evaluate(
@@ -1624,7 +1587,7 @@ async function run() {
     await waitFor(
       () =>
         client.evaluate(
-          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "placeholder" && document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === "placeholder"`,
+          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "hard" && document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === "hard"`,
           pageSid
         ),
       5000
@@ -1636,23 +1599,17 @@ async function run() {
       `Console errors detected: ${client.consoleErrors.join("; ")}`
     );
     console.log(
-      "[PASS] Live mode switching (Hard Hide <-> Collapsed Peek) and popup live stats verified with zero console errors"
+      "[PASS] Hard hiding, live filter switching and popup live stats verified with zero console errors"
     );
 
-    // 2E. SPA Navigation to TweetDetail + 2026 relationship_counts + Ethos badges + partial profile merge
-    await client.evaluate(
-      `document.getElementById("modeHard").click()`,
-      popupSid
-    );
-
-    await waitFor(
-      () =>
-        client.evaluate(
-          `document.getElementById("tweet-bad-ratio").getAttribute("data-xs-hidden") === "hard"`,
-          pageSid
-        ),
-      5000
-    );
+    // Restore the threshold and verify that saving drops obsolete settings.
+    await client.evaluate(`(() => {
+      const inp = document.getElementById("minFollowers");
+      inp.value = "400";
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`, popupSid);
+    await waitFor(() => client.evaluate(`chrome.storage.local.get("settings").then(({settings}) =>
+      settings.minFollowersUnverified === 400 && !("hideMode" in settings))`, popupSid), 3000);
 
     // Simulate SPA navigation to a TweetDetail page with Ethos-like links/badges and replies
     await client.evaluate(

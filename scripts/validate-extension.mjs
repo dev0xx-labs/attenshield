@@ -25,6 +25,8 @@ const requiredFiles = new Set([
   "fonts/OFL.txt",
   manifest.background?.service_worker,
   manifest.action?.default_popup,
+  manifest.side_panel?.default_path?.split("?")[0],
+  "popup.js",
   ...Object.values(manifest.icons || {}),
   ...Object.values(manifest.action?.default_icon || {}),
 ]);
@@ -47,6 +49,8 @@ for (const rel of requiredFiles) {
 
 // Verify JS syntax and ensure zero TellrBot / auth / backend remnants
 const forbiddenPatterns = [
+  /\b(?:hideMode|blockedNames|BLOCKED_NAMES|resetDefaultsBtn|clearCacheBtn|subTabNames)\b/,
+  /xs-(?:peek-btn|placeholder-bar)/,
   /tellr\.bot/i,
   /tellr/i,
   /accessToken/i,
@@ -76,7 +80,7 @@ for (const file of allFiles) {
     const content = fs.readFileSync(file, "utf8");
     for (const pat of forbiddenPatterns) {
       if (pat.test(content)) {
-        fail(`Forbidden legacy/auth string ${pat} found in extension/${rel}`);
+        fail(`Forbidden legacy or unsupported string ${pat} found in extension/${rel}`);
       }
     }
   }

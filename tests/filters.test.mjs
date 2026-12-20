@@ -15,7 +15,6 @@ function makeConfig(overrides = {}) {
   return {
     settings: { ...DEFAULT_SETTINGS, ...(overrides.settings || {}) },
     blockedHandles: overrides.blockedHandles || [],
-    blockedNames: overrides.blockedNames || [],
   };
 }
 
@@ -60,41 +59,22 @@ test("manual handle blocklist matches author, retweeter, and quoted author (case
   assert.equal(allowed.hide, false);
 });
 
-test("manual display name blocklist matches substrings case-insensitively on author, profile, and quote", () => {
-  const cfg = makeConfig({
-    blockedNames: ["AI Alpha", "Crypto Guru"],
-  });
-
-  const byDomName = evaluateTweet(
-    { authorHandle: "u1", authorName: "John | ai alpha daily", text: "Hi" },
-    cfg
-  );
-  assert.equal(byDomName.hide, true);
-  assert.equal(byDomName.reason, FILTER_REASONS.BLOCKLIST);
-
-  const byProfileName = evaluateTweet(
-    {
-      authorHandle: "u2",
-      authorName: "",
-      profile: { name: "The CRYPTO GURU Official" },
-      text: "Hi",
-    },
-    cfg
-  );
-  assert.equal(byProfileName.hide, true);
-  assert.equal(byProfileName.reason, FILTER_REASONS.BLOCKLIST);
-
-  const byQuotedName = evaluateTweet(
-    {
-      authorHandle: "u3",
-      authorName: "Normal Person",
-      quotedNames: ["AI Alpha Club"],
-      text: "Check this",
-    },
-    cfg
-  );
-  assert.equal(byQuotedName.hide, true);
-  assert.equal(byQuotedName.reason, FILTER_REASONS.BLOCKLIST);
+test("only exact handles trigger manual blocks, even with legacy settings", () => {
+  const config = {
+    ...makeConfig({ blockedHandles: ["alpha"] }),
+    blockedNames: ["alpha"],
+    nameList: ["alpha"],
+  };
+  const tweet = {
+    authorHandle: "alpha_2",
+    quotedHandles: ["real_alpha"],
+    authorName: "Alpha",
+    profile: { name: "Alpha" },
+    quotedNames: ["alpha"],
+    text: "Hello @alpha",
+  };
+  assert.equal(evaluateTweet(tweet, config).hide, false);
+  assert.equal(evaluateTweet({ ...tweet, authorHandle: "@ALPHA" }, config).reason, FILTER_REASONS.BLOCKLIST);
 });
 
 test("following > followers rule (Bad Ratio) hides ANY account with 0.5 <= ratio < 1.0", () => {

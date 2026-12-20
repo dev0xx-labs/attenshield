@@ -7,15 +7,13 @@ const { DEFAULT_SETTINGS, normalizeSettings } = require("../extension/lib/defaul
 const {
   normalizeHandleList,
   parseHandlesInput,
-  normalizeNameList,
-  parseNamesInput,
   pruneUserCache,
   mergeUsersIntoCache,
   exportBackupPayload,
   parseImportPayload,
 } = require("../extension/lib/storage.js");
 
-test("normalizes handles and display names cleanly", () => {
+test("normalizes handles cleanly", () => {
   assert.deepEqual(
     normalizeHandleList(["@Alice", "alice", "  @@Bob_123 ", "invalid handle!", ""]),
     ["alice", "bob_123"]
@@ -25,16 +23,23 @@ test("normalizes handles and display names cleanly", () => {
     parseHandlesInput("@One, two;\n@THREE  two"),
     ["one", "two", "three"]
   );
+});
 
-  assert.deepEqual(
-    normalizeNameList(["  AI Alpha ", "ai alpha", "Crypto Bot", ""]),
-    ["AI Alpha", "Crypto Bot"]
-  );
-
-  assert.deepEqual(
-    parseNamesInput("Growth Hacker, AI Guru\ngrowth hacker"),
-    ["Growth Hacker", "AI Guru"]
-  );
+test("legacy backups keep handles and ignore unsupported fields", () => {
+  const backup = {
+    blockedHandles: ["@Example"],
+    blockedNames: ["Old match"],
+    settings: { hideMode: "placeholder", minFollowersUnverified: 525 },
+  };
+  const parsed = parseImportPayload(backup);
+  assert.deepEqual(parsed, {
+    blockedHandles: ["example"],
+    settings: { ...DEFAULT_SETTINGS, minFollowersUnverified: 525 },
+  });
+  const exported = exportBackupPayload(backup);
+  assert.equal("blockedNames" in exported, false);
+  assert.equal("hideMode" in exported.settings, false);
+  assert.throws(() => parseImportPayload({ blockedNames: ["Old match"] }), /must contain/);
 });
 
 test("normalizes and clamps settings safely", () => {
@@ -52,7 +57,7 @@ test("normalizes and clamps settings safely", () => {
   });
 
   assert.equal(s.enabled, false);
-  assert.equal(s.hideMode, "placeholder");
+  assert.equal("hideMode" in s, false);
   assert.equal(s.hideBotRatio, false);
   assert.equal(s.botRatioThreshold, 0.05);
   assert.equal(s.hideFollowFarm, false);
@@ -133,7 +138,6 @@ test("user cache enforces TTL expiration and bounded LRU eviction", () => {
 test("JSON export and import round-trip and validation", () => {
   const payload = exportBackupPayload({
     blockedHandles: ["@Spammer", "Grifter"],
-    blockedNames: ["AI Slop"],
     settings: { ...DEFAULT_SETTINGS, minFollowersUnverified: 750 },
   });
 
@@ -141,7 +145,6 @@ test("JSON export and import round-trip and validation", () => {
   const parsed = parseImportPayload(json);
 
   assert.deepEqual(parsed.blockedHandles, ["spammer", "grifter"]);
-  assert.deepEqual(parsed.blockedNames, ["AI Slop"]);
   assert.equal(parsed.settings.minFollowersUnverified, 750);
 
   assert.throws(() => parseImportPayload("{}"), /must contain/);

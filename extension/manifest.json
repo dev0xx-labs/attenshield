@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "X Shield",
   "version": "1.0.0",
-  "description": "Zero-auth, local-only attention protection layer for X. Hides blocked accounts, display names, and AI slop.",
+  "description": "Hide posts from blocked handles and filter spam on X. All settings and filtering stay in your browser.",
   "permissions": [
     "storage",
     "sidePanel"

@@ -4,17 +4,15 @@
   const {
     DEFAULT_SETTINGS,
     STORAGE_KEYS,
-    REASON_LABELS,
     createEmptyStats,
     normalizeSettings,
   } = globalThis.XShieldDefaults;
 
-  const { evaluateTweet, buildBlocklistMatchers, normalizeHandle } =
+  const { evaluateTweet, normalizeHandle } =
     globalThis.XShieldFilters;
 
   const {
     normalizeHandleList,
-    normalizeNameList,
     pruneUserCache,
     mergeUsersIntoCache,
   } = globalThis.XShieldStorage;
@@ -36,7 +34,6 @@
     REASON: "data-xs-reason",
     CELL_HIDDEN: "data-xs-cell-hidden",
     BTN_INJECTED: "data-xs-btn",
-    PEEKED: "data-xs-peeked",
     DEBUG_HANDLE: "data-x-shield-handle",
     DEBUG_PROFILE: "data-x-shield-profile",
     DEBUG_DECISION: "data-x-shield-decision",
@@ -77,9 +74,7 @@
     "</svg>";
 
   let settings = normalizeSettings(DEFAULT_SETTINGS);
-  let blockedHandles = [];
-  let blockedNames = [];
-  let matchers = buildBlocklistMatchers([], []);
+  let handleSet = new Set();
   let userCache = {};
   let earlyUsers = [];
   let pendingCacheFlush = false;
@@ -267,12 +262,9 @@
     const authorName = extractDisplayNameFromUserName(primaryUserEl);
 
     const quotedHandles = [];
-    const quotedNames = [];
     for (let i = 1; i < userNameEls.length; i++) {
       const qh = extractHandleFromUserName(userNameEls[i], null);
       if (qh) quotedHandles.push(qh);
-      const qn = extractDisplayNameFromUserName(userNameEls[i]);
-      if (qn) quotedNames.push(qn);
     }
 
     const retweeterHandle = extractRetweeterHandle(tweetEl);
@@ -328,7 +320,6 @@
       authorName,
       retweeterHandle,
       quotedHandles,
-      quotedNames,
       text,
       hasMedia,
       mediaAltTexts,
@@ -342,11 +333,6 @@
     if (!cell) return null;
     const tweetsInCell = cell.querySelectorAll(SELECTORS.TWEET);
     return tweetsInCell.length === 1 ? cell : null;
-  }
-
-  function removePlaceholderBar(tweetEl) {
-    const bar = tweetEl.querySelector(":scope > .xs-placeholder-bar");
-    if (bar) bar.remove();
   }
 
   function formatDebugProfile(profile, domVerified) {
@@ -377,65 +363,16 @@
     tweetEl.setAttribute(ATTRS.DEBUG_DECISION, decisionText);
   }
 
-  function applyHiddenState(tweetEl, decision, authorHandle, tweetKey) {
-    const mode = settings.hideMode === "placeholder" ? "placeholder" : "hard";
-
-    // Respect user's explicit one-time peek for this specific tweet in placeholder mode
-    if (
-      mode === "placeholder" &&
-      tweetEl.getAttribute(ATTRS.PEEKED) === tweetKey
-    ) {
-      return;
-    }
-
-    tweetEl.setAttribute(ATTRS.HIDDEN, mode);
+  function applyHiddenState(tweetEl, decision) {
+    tweetEl.setAttribute(ATTRS.HIDDEN, "hard");
     tweetEl.setAttribute(ATTRS.REASON, decision.reason || "filtered");
-
     const cell = findSafeCellContainer(tweetEl);
-    if (mode === "hard") {
-      removePlaceholderBar(tweetEl);
-      if (cell) cell.setAttribute(ATTRS.CELL_HIDDEN, "true");
-    } else {
-      if (cell) cell.removeAttribute(ATTRS.CELL_HIDDEN);
-      let bar = tweetEl.querySelector(":scope > .xs-placeholder-bar");
-      if (!bar) {
-        bar = document.createElement("div");
-        bar.className = "xs-placeholder-bar";
-        const label = document.createElement("span");
-        label.className = "xs-placeholder-label";
-        const peekBtn = document.createElement("button");
-        peekBtn.type = "button";
-        peekBtn.className = "xs-peek-btn";
-        peekBtn.textContent = "Peek";
-        peekBtn.title = "Temporarily reveal this tweet";
-        peekBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const currentKey = bar.getAttribute("data-xs-key") || tweetKey;
-          tweetEl.setAttribute(ATTRS.PEEKED, currentKey);
-          tweetEl.removeAttribute(ATTRS.HIDDEN);
-          bar.remove();
-        });
-        bar.appendChild(label);
-        bar.appendChild(peekBtn);
-        tweetEl.prepend(bar);
-      }
-      bar.setAttribute("data-xs-key", tweetKey);
-      const labelEl = bar.querySelector(".xs-placeholder-label");
-      if (labelEl) {
-        const reasonName = REASON_LABELS[decision.reason] || "Shielded";
-        const handlePart = authorHandle ? ` · @${authorHandle}` : "";
-        const detailPart = decision.detail ? ` — ${decision.detail}` : "";
-        labelEl.textContent = `X Shield · ${reasonName}${handlePart}${detailPart}`;
-      }
-    }
+    if (cell) cell.setAttribute(ATTRS.CELL_HIDDEN, "true");
   }
 
   function unhideTweet(tweetEl) {
     tweetEl.removeAttribute(ATTRS.HIDDEN);
     tweetEl.removeAttribute(ATTRS.REASON);
-    tweetEl.removeAttribute(ATTRS.PEEKED);
-    removePlaceholderBar(tweetEl);
     const cell = findSafeCellContainer(tweetEl);
     if (cell) cell.removeAttribute(ATTRS.CELL_HIDDEN);
   }
@@ -479,13 +416,12 @@
     const handle = normalizeHandle(rawHandle);
     if (!handle) return;
 
-    if (!matchers.handleSet.has(handle)) {
-      blockedHandles = normalizeHandleList([...blockedHandles, handle]);
-      matchers = buildBlocklistMatchers(blockedHandles, blockedNames);
+    if (!handleSet.has(handle)) {
+      handleSet.add(handle);
       evaluateAllTweets(false);
       try {
         await chrome.storage.local.set({
-          [STORAGE_KEYS.BLOCKED_HANDLES]: blockedHandles,
+          [STORAGE_KEYS.BLOCKED_HANDLES]: [...handleSet],
         });
       } catch (_) {}
     } else {
@@ -561,11 +497,7 @@
       const parsed = parseTweetDom(tweetEl);
       injectQuickBlockButton(tweetEl, parsed.authorHandle);
 
-      const decision = evaluateTweet(parsed, {
-        settings,
-        handleSet: matchers.handleSet,
-        nameList: matchers.nameList,
-      });
+      const decision = evaluateTweet(parsed, { settings, handleSet });
 
       stampDebugAttributes(
         tweetEl,
@@ -575,7 +507,7 @@
 
       if (decision.hide) {
         hiddenRegistry.set(parsed.key, decision.reason);
-        applyHiddenState(tweetEl, decision, parsed.authorHandle, parsed.key);
+        applyHiddenState(tweetEl, decision);
       } else {
         if (hiddenRegistry.has(parsed.key)) {
           hiddenRegistry.delete(parsed.key);
@@ -653,14 +585,11 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
-      STORAGE_KEYS.BLOCKED_NAMES,
       STORAGE_KEYS.USER_CACHE,
     ]);
 
     settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
-    blockedHandles = normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]);
-    blockedNames = normalizeNameList(data[STORAGE_KEYS.BLOCKED_NAMES]);
-    matchers = buildBlocklistMatchers(blockedHandles, blockedNames);
+    handleSet = new Set(normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]));
     const storedCache = pruneUserCache(data[STORAGE_KEYS.USER_CACHE], Date.now());
     const hadEarlyUsers = earlyUsers.length > 0;
     userCache = hadEarlyUsers
@@ -713,18 +642,7 @@
       shouldResetRegistry = true;
     }
     if (changes[STORAGE_KEYS.BLOCKED_HANDLES]) {
-      blockedHandles = normalizeHandleList(
-        changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue
-      );
-      matchers = buildBlocklistMatchers(blockedHandles, blockedNames);
-      shouldReevaluate = true;
-      shouldResetRegistry = true;
-    }
-    if (changes[STORAGE_KEYS.BLOCKED_NAMES]) {
-      blockedNames = normalizeNameList(
-        changes[STORAGE_KEYS.BLOCKED_NAMES].newValue
-      );
-      matchers = buildBlocklistMatchers(blockedHandles, blockedNames);
+      handleSet = new Set(normalizeHandleList(changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue));
       shouldReevaluate = true;
       shouldResetRegistry = true;
     }

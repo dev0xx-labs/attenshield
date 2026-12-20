@@ -306,29 +306,6 @@
     return raw.trim().replace(/^@+/, "").toLowerCase();
   }
 
-  function normalizeName(raw) {
-    if (typeof raw !== "string") return "";
-    return raw.trim().toLowerCase();
-  }
-
-  function buildBlocklistMatchers(blockedHandles, blockedNames) {
-    const handleSet = new Set();
-    for (const h of blockedHandles || []) {
-      const norm = normalizeHandle(h);
-      if (norm) handleSet.add(norm);
-    }
-    const nameList = [];
-    const seenNames = new Set();
-    for (const n of blockedNames || []) {
-      const norm = normalizeName(n);
-      if (norm && !seenNames.has(norm)) {
-        seenNames.add(norm);
-        nameList.push(norm);
-      }
-    }
-    return { handleSet, nameList };
-  }
-
   function matchesBlockedHandle(tweet, handleSet) {
     if (!handleSet || handleSet.size === 0) return null;
     const candidates = [
@@ -343,24 +320,6 @@
     return null;
   }
 
-  function matchesBlockedName(tweet, nameList) {
-    if (!nameList || nameList.length === 0) return null;
-    const candidates = [
-      tweet.authorName,
-      tweet.profile && tweet.profile.name,
-      ...(Array.isArray(tweet.quotedNames) ? tweet.quotedNames : []),
-    ]
-      .filter((v) => typeof v === "string" && v.trim().length > 0)
-      .map((v) => v.toLowerCase());
-
-    for (const candidate of candidates) {
-      for (const blocked of nameList) {
-        if (candidate.includes(blocked)) return blocked;
-      }
-    }
-    return null;
-  }
-
   /**
    * Evaluate a single tweet against all active X Shield rules.
    *
@@ -369,7 +328,6 @@
    * @param {string} [tweet.authorName]
    * @param {string} [tweet.retweeterHandle]
    * @param {string[]} [tweet.quotedHandles]
-   * @param {string[]} [tweet.quotedNames]
    * @param {string} [tweet.text]
    * @param {boolean} [tweet.hasMedia]
    * @param {string[]} [tweet.mediaAltTexts]
@@ -377,8 +335,8 @@
    * @param {object|null} [tweet.profile] - Cached/intercepted GraphQL user metadata
    * @param {object} config
    * @param {object} config.settings
-   * @param {Set<string>|string[]} config.blockedHandles
-   * @param {string[]} config.blockedNames
+   * @param {Set<string>} [config.handleSet] - Pre-normalized handles for repeated scans
+   * @param {Set<string>|string[]} [config.blockedHandles]
    * @returns {{ hide: boolean, reason: string|null, detail: string|null }}
    */
   function evaluateTweet(tweet, config) {
@@ -390,12 +348,7 @@
     const handleSet =
       config && config.handleSet instanceof Set
         ? config.handleSet
-        : buildBlocklistMatchers(config && config.blockedHandles, []).handleSet;
-
-    const nameList =
-      config && Array.isArray(config.nameList)
-        ? config.nameList
-        : buildBlocklistMatchers([], config && config.blockedNames).nameList;
+        : new Set(Array.from(config?.blockedHandles || [], normalizeHandle));
 
     // 1. Manual Blocklist: Handle match
     const blockedHandle = matchesBlockedHandle(tweet, handleSet);
@@ -404,16 +357,6 @@
         hide: true,
         reason: FILTER_REASONS.BLOCKLIST,
         detail: `Blocked handle @${blockedHandle}`,
-      };
-    }
-
-    // 1b. Manual Blocklist: Display name substring match
-    const blockedName = matchesBlockedName(tweet, nameList);
-    if (blockedName) {
-      return {
-        hide: true,
-        reason: FILTER_REASONS.BLOCKLIST,
-        detail: `Blocked name "${blockedName}"`,
       };
     }
 
@@ -599,9 +542,7 @@
     findBioHashtag,
     findBlockedBioDomain,
     evaluateTweet,
-    buildBlocklistMatchers,
     normalizeHandle,
-    normalizeName,
     SLOP_EMOJIS,
   };
 

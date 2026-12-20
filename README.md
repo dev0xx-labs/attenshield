@@ -6,9 +6,8 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
 
 ## Features
 
-- **Manual Blocklist (Accounts & Display Names)**
+- **Handle Blocklist**
   - Block handles (`@username`, case-insensitive, `@` stripped) across tweet authors, retweeters, and quoted tweets.
-  - Block display names / substrings (case-insensitive) across authors and quoted tweets.
   - Subtle in-feed quick-block shield button on every tweet for one-click blocking & hiding.
   - Searchable popup UI with batch add, remove, and JSON backup import/export.
 - **Configurable AI-Slop Filters** (all enabled by default, toggleable in popup)
@@ -25,11 +24,10 @@ Revived from `TellrBot/tellr-shield` with all authentication, remote APIs, encry
   - Extracts both modern `user_results.result.core` and legacy `user_results.result.legacy` shapes plus verification flags (`is_blue_verified`, `verification.verified`, `legacy.verified`, `legacy.verified_type`) into a bounded LRU + TTL cache in `chrome.storage.local`.
   - Reads DOM verified badges (`svg[data-testid="icon-verified"]`) directly for instant verification fallback.
 - **Safe Timeline Hiding & Live Controls**
-  - **Hard Hide** (default): Collapses matching tweets completely without detaching React's virtualized DOM nodes.
-  - **Collapsed Peek** (optional): Replaces hidden tweets with a subtle one-line reason bar and temporary `Peek` button.
+  - **Hard Hide**: Collapses matching tweets completely without detaching React's virtualized DOM nodes.
   - Click the hidden count for a breakdown by filter and blocklist. Click a filter name to see its explanation and edit its thresholds. Each switch works independently.
-  - The Active/Paused pill controls all filtering. The footer contains Hard/Peek, Reset and cache controls.
-  - **Instant Reactivity**: All toggle, threshold, mode, and blocklist changes apply immediately to open X tabs without refreshing.
+  - The Active/Paused pill controls all filtering.
+  - **Instant Reactivity**: All toggle, threshold, and blocklist changes apply immediately to open X tabs without refreshing.
   - Optional Chrome Side Panel mode.
 
 ## Install Unpacked Extension
@@ -73,7 +71,7 @@ extension/
 ├── background.js       # Service worker: per-tab badge & sidePanel preference
 ├── interceptor.js      # MAIN-world passive fetch/XHR GraphQL interceptor
 ├── content.js          # Isolated content script: DOM parsing, filtering, quick-block UI
-├── styles.css          # Hard-hide, optional peek bar, and quick-block button styles
+├── styles.css          # Hard-hide and quick-block button styles
 ├── popup.html/css/js   # Minimal dark-mode popup & side panel UI
 ├── icons/              # Generated 16/48/128 PNG icons
 └── lib/

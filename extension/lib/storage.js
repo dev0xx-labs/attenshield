@@ -33,28 +33,6 @@
     return normalizeHandleList(parts);
   }
 
-  function normalizeNameList(list) {
-    if (!Array.isArray(list)) return [];
-    const seen = new Set();
-    const out = [];
-    for (const item of list) {
-      if (typeof item !== "string") continue;
-      const trimmed = item.trim();
-      const key = trimmed.toLowerCase();
-      if (trimmed && !seen.has(key)) {
-        seen.add(key);
-        out.push(trimmed);
-      }
-    }
-    return out;
-  }
-
-  function parseNamesInput(raw) {
-    if (typeof raw !== "string") return [];
-    const parts = raw.split(/[\n,;]+/);
-    return normalizeNameList(parts);
-  }
-
   function normalizeBioUrlList(rawList) {
     if (!Array.isArray(rawList) || rawList.length === 0) return [];
     const seen = new Set();
@@ -214,7 +192,6 @@
       version: 1,
       exportedAt: new Date().toISOString(),
       blockedHandles: normalizeHandleList(state && state.blockedHandles),
-      blockedNames: normalizeNameList(state && state.blockedNames),
       settings: normalizeSettings(state && state.settings),
     };
   }
@@ -229,19 +206,17 @@
     }
 
     const hasHandles = Array.isArray(parsed.blockedHandles);
-    const hasNames = Array.isArray(parsed.blockedNames);
     const hasSettings =
       parsed.settings && typeof parsed.settings === "object" && !Array.isArray(parsed.settings);
 
-    if (!hasHandles && !hasNames && !hasSettings) {
+    if (!hasHandles && !hasSettings) {
       throw new Error(
-        "Backup JSON must contain blockedHandles, blockedNames, or settings."
+        "Backup JSON must contain blockedHandles or settings."
       );
     }
 
     return {
       blockedHandles: hasHandles ? normalizeHandleList(parsed.blockedHandles) : null,
-      blockedNames: hasNames ? normalizeNameList(parsed.blockedNames) : null,
       settings: hasSettings ? normalizeSettings(parsed.settings) : null,
     };
   }
@@ -250,8 +225,6 @@
     normalizeHandle,
     normalizeHandleList,
     parseHandlesInput,
-    normalizeNameList,
-    parseNamesInput,
     pruneUserCache,
     mergeUsersIntoCache,
     exportBackupPayload,

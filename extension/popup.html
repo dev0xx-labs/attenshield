@@ -255,38 +255,13 @@
           </div>
         </div>
       </div>
-
-      <footer class="panel-footer">
-        <div class="footer-actions">
-          <div class="segmented" role="group" aria-label="Hide mode">
-            <button class="seg-btn" id="modeHard" title="Remove hidden posts">Hard</button>
-            <button class="seg-btn" id="modePlaceholder" title="Leave a collapsed placeholder">Peek</button>
-          </div>
-          <button class="text-btn" id="resetDefaultsBtn" title="Restore default filter settings">Reset</button>
-        </div>
-        <div class="footer-meta">
-          <span class="mono" id="cacheCount">0</span>
-          <span>cached</span>
-          <span class="footer-dot" aria-hidden="true">·</span>
-          <button type="button" class="text-btn" id="clearCacheBtn">Clear</button>
-        </div>
-      </footer>
     </section>
 
     <!-- BLOCKLIST PANEL -->
     <section class="panel" id="panelBlocklist" role="tabpanel">
       <div class="blocklist-controls">
-        <div class="subtabs" role="group" aria-label="Blocklist type">
-          <button type="button" class="subtab active" id="subTabHandles" data-subtab="handles">
-            Handles <span class="mono" id="handlesCount">0</span>
-          </button>
-          <button type="button" class="subtab" id="subTabNames" data-subtab="names">
-            Names <span class="mono" id="namesCount">0</span>
-          </button>
-        </div>
-
         <div class="input-row">
-          <input type="text" id="blockInput" class="text-input mono" placeholder="@handle1, @handle2" autocomplete="off" spellcheck="false" />
+          <input type="text" id="blockInput" class="text-input mono" aria-label="Handles to block" placeholder="@handle" autocomplete="off" spellcheck="false" />
           <button type="button" class="primary-btn" id="addBlockBtn">Add</button>
         </div>
 
@@ -295,21 +270,14 @@
             <circle cx="6" cy="6" r="4.2"/>
             <line x1="9.2" y1="9.2" x2="12.5" y2="12.5"/>
           </svg>
-          <input type="search" id="blockSearch" class="search-input" placeholder="Filter handles…" autocomplete="off" spellcheck="false" />
+          <input type="search" id="blockSearch" class="search-input" aria-label="Filter handles" placeholder="Filter handles…" autocomplete="off" spellcheck="false" />
+          <button type="button" class="text-btn" id="importBtn" title="Import handles and settings">Import</button>
+          <button type="button" class="text-btn" id="exportBtn" title="Export handles and settings">Export</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden />
         </div>
       </div>
 
       <div class="chips-box" id="blockList" aria-live="polite"></div>
-
-      <footer class="panel-footer">
-        <div class="footer-actions">
-          <button type="button" class="text-btn" id="importBtn">Import</button>
-          <span class="footer-dot" aria-hidden="true">·</span>
-          <button type="button" class="text-btn" id="exportBtn">Export</button>
-          <input type="file" id="importFile" accept=".json,application/json" hidden />
-        </div>
-        <button type="button" class="text-btn danger-text" id="clearListBtn" title="Clear current blocklist">Clear</button>
-      </footer>
     </section>
   </main>
 

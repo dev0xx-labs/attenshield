@@ -5,7 +5,6 @@
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
-    hideMode: "hard", // "hard" | "placeholder"
     hideBotRatio: true,
     botRatioThreshold: 0.5,
     hideFollowFarm: true,
@@ -26,7 +25,6 @@
   const STORAGE_KEYS = Object.freeze({
     SETTINGS: "settings",
     BLOCKED_HANDLES: "blockedHandles",
-    BLOCKED_NAMES: "blockedNames",
     USER_CACHE: "userCache",
     TAB_STATS: "tabStats",
     LAST_STATS: "lastStats",
@@ -48,18 +46,6 @@
     BIO_LINK: "bio_link",
     WEIRD_SYMBOLS: "weird_symbols",
     IMAGE_SYMBOLS: "image_symbols",
-  });
-
-  const REASON_LABELS = Object.freeze({
-    blocklist: "Blocklist",
-    bot_ratio: "Bot Ratio",
-    follow_farm: "Follow Farm",
-    ratio: "Bad Ratio",
-    low_followers: "Low Reach",
-    bio_hashtag: "Bio Tags",
-    bio_link: "Bio Links",
-    weird_symbols: "Symbol Slop",
-    image_symbols: "Media Slop",
   });
 
   function createEmptyStats() {
@@ -145,7 +131,6 @@
     return {
       enabled:
         typeof src.enabled === "boolean" ? src.enabled : DEFAULT_SETTINGS.enabled,
-      hideMode: src.hideMode === "placeholder" ? "placeholder" : "hard",
       hideBotRatio:
         typeof src.hideBotRatio === "boolean"
           ? src.hideBotRatio
@@ -224,7 +209,6 @@
     STORAGE_KEYS,
     CACHE_LIMITS,
     FILTER_REASONS,
-    REASON_LABELS,
     createEmptyStats,
     normalizeSettings,
     normalizeDomain,

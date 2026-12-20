@@ -1,6 +1,6 @@
 /* X Shield — Content Styles */
 
-/* Hard-hide mode (default): collapse tweet safely without detaching React DOM nodes */
+/* Collapse tweet safely without detaching React DOM nodes */
 article[data-xs-hidden="hard"],
 [data-xs-hidden="hard"] {
   height: 0 !important;
@@ -30,56 +30,6 @@ article[data-xs-hidden="hard"],
   margin-bottom: 0 !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
-}
-
-/* Optional placeholder/peek mode */
-[data-xs-hidden="placeholder"] > *:not(.xs-placeholder-bar) {
-  display: none !important;
-}
-
-[data-xs-hidden="placeholder"] {
-  padding: 6px 12px !important;
-  min-height: 36px !important;
-}
-
-.xs-placeholder-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: 2px;
-  background: rgba(8, 8, 10, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: rgba(152, 152, 162, 0.9);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.3;
-}
-
-.xs-placeholder-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.xs-peek-btn {
-  flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(15, 15, 19, 0.9);
-  color: #ececf0;
-  border-radius: 2px;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.xs-peek-btn:hover {
-  background: rgba(221, 208, 180, 0.12);
-  border-color: rgba(221, 208, 180, 0.42);
-  color: #ddd0b4;
 }
 
 /* Subtle in-feed quick-block button */

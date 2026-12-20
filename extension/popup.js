@@ -12,8 +12,6 @@
   const {
     normalizeHandleList,
     parseHandlesInput,
-    normalizeNameList,
-    parseNamesInput,
     exportBackupPayload,
     parseImportPayload,
   } = globalThis.XShieldStorage;
@@ -23,11 +21,8 @@
   let state = {
     settings: normalizeSettings(DEFAULT_SETTINGS),
     blockedHandles: [],
-    blockedNames: [],
-    cacheCount: 0,
     stats: createEmptyStats(),
     activeTab: "filters",
-    activeSubTab: "handles",
     searchQuery: "",
     activeBrowserTabId: null,
   };
@@ -128,33 +123,12 @@
     $("hintFollowFarm").textContent = `> ${formatCompactCount(s.followFarmMinFollowing)} · < ${s.followFarmMaxRatio}x`;
     $("hintSymbols").textContent = `≥ ${s.weirdSymbolsThreshold}`;
     $("hintImageSymbols").textContent = `≥ ${s.imageSymbolsThreshold}`;
-
-    $("modeHard").setAttribute("aria-pressed", String(s.hideMode === "hard"));
-    $("modePlaceholder").setAttribute("aria-pressed", String(s.hideMode === "placeholder"));
-
-    $("cacheCount").textContent = String(state.cacheCount);
   }
 
   function renderBlocklist() {
-    const handlesCount = state.blockedHandles.length;
-    const namesCount = state.blockedNames.length;
-    $("handlesCount").textContent = String(handlesCount);
-    $("namesCount").textContent = String(namesCount);
-    $("blocklistTotalCount").textContent = String(handlesCount + namesCount);
-
-    const isHandles = state.activeSubTab === "handles";
-    $("subTabHandles").classList.toggle("active", isHandles);
-    $("subTabNames").classList.toggle("active", !isHandles);
-
-    $("blockInput").placeholder = isHandles
-      ? "@handle1, @handle2"
-      : "Display name, substring";
-    $("blockSearch").placeholder = isHandles
-      ? "Filter handles…"
-      : "Filter names…";
-
-    const items = isHandles ? state.blockedHandles : state.blockedNames;
-    const query = state.searchQuery.trim().toLowerCase();
+    const items = state.blockedHandles;
+    $("blocklistTotalCount").textContent = String(items.length);
+    const query = state.searchQuery.trim().replace(/^@+/, "").toLowerCase();
     const filtered = query
       ? items.filter((item) => item.toLowerCase().includes(query))
       : items;
@@ -165,11 +139,7 @@
     if (filtered.length === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
-      empty.textContent = query
-        ? "No matching entries"
-        : isHandles
-          ? "No blocked handles"
-          : "No blocked display names";
+      empty.textContent = query ? "No matching handles" : "No blocked handles";
       container.appendChild(empty);
       return;
     }
@@ -179,8 +149,9 @@
       chip.className = "chip";
 
       const span = document.createElement("span");
-      span.className = isHandles ? "chip-text mono" : "chip-text";
-      span.textContent = isHandles ? `@${item}` : item;
+      span.className = "chip-text mono";
+      span.textContent = `@${item}`;
+      span.title = span.textContent;
 
       const del = document.createElement("button");
       del.type = "button";
@@ -209,18 +180,9 @@
     await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: state.settings });
   }
 
-  async function saveBlocklist(type, list) {
-    if (type === "handles") {
-      state.blockedHandles = normalizeHandleList(list);
-      await chrome.storage.local.set({
-        [STORAGE_KEYS.BLOCKED_HANDLES]: state.blockedHandles,
-      });
-    } else {
-      state.blockedNames = normalizeNameList(list);
-      await chrome.storage.local.set({
-        [STORAGE_KEYS.BLOCKED_NAMES]: state.blockedNames,
-      });
-    }
+  async function saveBlocklist(handles) {
+    state.blockedHandles = handles;
+    await chrome.storage.local.set({ [STORAGE_KEYS.BLOCKED_HANDLES]: handles });
     renderBlocklist();
   }
 
@@ -228,38 +190,21 @@
     const raw = $("blockInput").value;
     if (!raw.trim()) return;
 
-    if (state.activeSubTab === "handles") {
-      const parsed = parseHandlesInput(raw);
-      if (parsed.length === 0) {
-        showToast("Enter valid X handles");
-        return;
-      }
-      const merged = normalizeHandleList([...state.blockedHandles, ...parsed]);
-      const added = merged.length - state.blockedHandles.length;
-      $("blockInput").value = "";
-      await saveBlocklist("handles", merged);
-      showToast(added > 0 ? `Added ${added} handle${added > 1 ? "s" : ""}` : "Already blocked");
-    } else {
-      const parsed = parseNamesInput(raw);
-      if (parsed.length === 0) return;
-      const merged = normalizeNameList([...state.blockedNames, ...parsed]);
-      const added = merged.length - state.blockedNames.length;
-      $("blockInput").value = "";
-      await saveBlocklist("names", merged);
-      showToast(added > 0 ? `Added ${added} name${added > 1 ? "s" : ""}` : "Already blocked");
+    const parsed = parseHandlesInput(raw);
+    if (parsed.length === 0) {
+      showToast("Enter valid X handles");
+      return;
     }
+    const merged = normalizeHandleList([...state.blockedHandles, ...parsed]);
+    const added = merged.length - state.blockedHandles.length;
+    $("blockInput").value = "";
+    await saveBlocklist(merged);
+    showToast(added > 0 ? `Added ${added} handle${added > 1 ? "s" : ""}` : "Already blocked");
   }
 
   async function removeBlockEntry(item) {
-    if (state.activeSubTab === "handles") {
-      const next = state.blockedHandles.filter((h) => h !== item);
-      await saveBlocklist("handles", next);
-      showToast(`Removed @${item}`);
-    } else {
-      const next = state.blockedNames.filter((n) => n !== item);
-      await saveBlocklist("names", next);
-      showToast(`Removed "${item}"`);
-    }
+    await saveBlocklist(state.blockedHandles.filter((handle) => handle !== item));
+    showToast(`Removed @${item}`);
   }
 
   function resolveStatsFromData(data) {
@@ -284,8 +229,6 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
-      STORAGE_KEYS.BLOCKED_NAMES,
-      STORAGE_KEYS.USER_CACHE,
       STORAGE_KEYS.TAB_STATS,
       STORAGE_KEYS.LAST_STATS,
       STORAGE_KEYS.SIDE_PANEL_MODE,
@@ -293,10 +236,6 @@
 
     state.settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
     state.blockedHandles = normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]);
-    state.blockedNames = normalizeNameList(data[STORAGE_KEYS.BLOCKED_NAMES]);
-    state.cacheCount = data[STORAGE_KEYS.USER_CACHE]
-      ? Object.keys(data[STORAGE_KEYS.USER_CACHE]).length
-      : 0;
     state.stats = resolveStatsFromData(data);
 
     $("sidePanelBtn").classList.toggle(
@@ -322,7 +261,6 @@
     const payload = exportBackupPayload({
       settings: state.settings,
       blockedHandles: state.blockedHandles,
-      blockedNames: state.blockedNames,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -350,13 +288,6 @@
           ...parsed.blockedHandles,
         ]);
         updates[STORAGE_KEYS.BLOCKED_HANDLES] = state.blockedHandles;
-      }
-      if (parsed.blockedNames) {
-        state.blockedNames = normalizeNameList([
-          ...state.blockedNames,
-          ...parsed.blockedNames,
-        ]);
-        updates[STORAGE_KEYS.BLOCKED_NAMES] = state.blockedNames;
       }
       if (parsed.settings) {
         state.settings = parsed.settings;
@@ -472,42 +403,8 @@
       });
     });
 
-    $("modeHard").addEventListener("click", () => {
-      saveSettings({ hideMode: "hard" });
-    });
-
-    $("modePlaceholder").addEventListener("click", () => {
-      saveSettings({ hideMode: "placeholder" });
-    });
-
-    $("resetDefaultsBtn").addEventListener("click", async () => {
-      await saveSettings(DEFAULT_SETTINGS);
-      showToast("Reset to defaults");
-    });
-
-    $("clearCacheBtn").addEventListener("click", async () => {
-      state.cacheCount = 0;
-      await chrome.storage.local.set({ [STORAGE_KEYS.USER_CACHE]: {} });
-      renderFilters();
-      showToast("Cache cleared");
-    });
-
     $("tabFilters").addEventListener("click", () => switchTab("filters"));
     $("tabBlocklist").addEventListener("click", () => switchTab("blocklist"));
-
-    $("subTabHandles").addEventListener("click", () => {
-      state.activeSubTab = "handles";
-      state.searchQuery = "";
-      $("blockSearch").value = "";
-      renderBlocklist();
-    });
-
-    $("subTabNames").addEventListener("click", () => {
-      state.activeSubTab = "names";
-      state.searchQuery = "";
-      $("blockSearch").value = "";
-      renderBlocklist();
-    });
 
     $("addBlockBtn").addEventListener("click", addBlockEntries);
     $("blockInput").addEventListener("keydown", (e) => {
@@ -522,18 +419,6 @@
     $("blockList").addEventListener("click", (e) => {
       const btn = e.target.closest(".chip-del");
       if (btn) removeBlockEntry(btn.getAttribute("data-item"));
-    });
-
-    $("clearListBtn").addEventListener("click", async () => {
-      if (state.activeSubTab === "handles") {
-        if (state.blockedHandles.length === 0) return;
-        await saveBlocklist("handles", []);
-        showToast("Cleared handles");
-      } else {
-        if (state.blockedNames.length === 0) return;
-        await saveBlocklist("names", []);
-        showToast("Cleared names");
-      }
     });
 
     $("exportBtn").addEventListener("click", exportJson);
@@ -588,17 +473,6 @@
           changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue
         );
         renderBlocklist();
-      }
-      if (changes[STORAGE_KEYS.BLOCKED_NAMES]) {
-        state.blockedNames = normalizeNameList(
-          changes[STORAGE_KEYS.BLOCKED_NAMES].newValue
-        );
-        renderBlocklist();
-      }
-      if (changes[STORAGE_KEYS.USER_CACHE]) {
-        const val = changes[STORAGE_KEYS.USER_CACHE].newValue;
-        state.cacheCount = val ? Object.keys(val).length : 0;
-        $("cacheCount").textContent = String(state.cacheCount);
       }
       if (changes[STORAGE_KEYS.TAB_STATS] || changes[STORAGE_KEYS.LAST_STATS]) {
         chrome.storage.local
