@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="extension/icons/icon128.png" alt="Attenshield logo" width="128">
+  <img src="assets/banner.png" alt="Attenshield hides spam and paid shills on X. 827 accounts filtered by default, 100% local, zero tracking." width="100%">
 </p>
-
-# Attenshield
 
 Attenshield reduces attention waste on X by hiding spam, paid shills, and engagement clutter locally in Chrome. There is no server or tracking.
 
