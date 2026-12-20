@@ -450,6 +450,21 @@
       showToast(next ? "Side panel mode enabled" : "Popup mode enabled");
     });
 
+    if (chrome.tabs && chrome.tabs.onActivated) {
+      chrome.tabs.onActivated.addListener((activeInfo) => {
+        if (activeInfo && typeof activeInfo.tabId === "number") {
+          state.activeBrowserTabId = activeInfo.tabId;
+          chrome.storage.local
+            .get([STORAGE_KEYS.TAB_STATS, STORAGE_KEYS.LAST_STATS])
+            .then((d) => {
+              state.stats = resolveStatsFromData(d);
+              renderStats();
+            })
+            .catch(() => {});
+        }
+      });
+    }
+
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== "local") return;
       if (changes[STORAGE_KEYS.SETTINGS]) {

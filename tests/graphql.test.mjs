@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   extractUsersFromPayload,
+  mergeProfiles,
   isTargetApiUrl,
 } = require("../extension/lib/graphql.js");
 
@@ -237,10 +238,204 @@ test("isTargetApiUrl matches X GraphQL and API paths and rejects unrelated URLs"
     true
   );
   assert.equal(
+    isTargetApiUrl("https://x.com/i/api/graphql/xyz999/TweetDetail?variables={}"),
+    true
+  );
+  assert.equal(
     isTargetApiUrl("https://twitter.com/i/api/2/timeline/home.json"),
+    true
+  );
+  assert.equal(
+    isTargetApiUrl("https://x.com/i/api/1.1/statuses/show.json"),
+    true
+  );
+  assert.equal(
+    isTargetApiUrl("https://api.x.com/2/tweets/12345"),
     true
   );
   assert.equal(isTargetApiUrl("/i/api/graphql/HomeLatestTimeline"), true);
   assert.equal(isTargetApiUrl("https://pbs.twimg.com/media/abc.jpg"), false);
   assert.equal(isTargetApiUrl("https://x.com/home"), false);
+});
+
+test("extracts X 2026 TweetDetail relationship_counts + core schema without legacy counts", () => {
+  const tweetDetailFixture = {
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [
+          {
+            type: "TimelineAddEntries",
+            entries: [
+              {
+                entryId: "tweet-999001",
+                content: {
+                  itemContent: {
+                    tweet_results: {
+                      result: {
+                        __typename: "Tweet",
+                        core: {
+                          user_results: {
+                            result: {
+                              __typename: "User",
+                              rest_id: "10001",
+                              is_blue_verified: true,
+                              core: {
+                                screen_name: "K_e_nt_a",
+                                name: "KENTA",
+                              },
+                              relationship_counts: {
+                                followers: 4200,
+                                following: 310,
+                              },
+                              verification: {
+                                verified: false,
+                                verified_type: "Blue",
+                              },
+                              legacy: {
+                                default_profile: false,
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              {
+                entryId: "conversationthread-999002",
+                content: {
+                  items: [
+                    {
+                      item: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              __typename: "TweetWithVisibilityResults",
+                              tweet: {
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "10002",
+                                      is_blue_verified: false,
+                                      core: {
+                                        screen_name: "lAmiin00",
+                                        name: "Cabal Degen",
+                                      },
+                                      relationship_counts: {
+                                        followers: 558,
+                                        following: 914,
+                                      },
+                                      verification: {
+                                        verified: false,
+                                        verified_type: "None",
+                                      },
+                                      legacy: {
+                                        default_profile: true,
+                                      },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  const users = extractUsersFromPayload(tweetDetailFixture);
+  const byHandle = new Map(users.map((u) => [u.handle, u]));
+
+  assert.equal(byHandle.size, 2);
+  assert.deepEqual(byHandle.get("lamiin00"), {
+    handle: "lamiin00",
+    name: "Cabal Degen",
+    followersCount: 558,
+    followingCount: 914,
+    isVerified: false,
+    verifiedType: null,
+  });
+  assert.deepEqual(byHandle.get("k_e_nt_a"), {
+    handle: "k_e_nt_a",
+    name: "KENTA",
+    followersCount: 4200,
+    followingCount: 310,
+    isVerified: true,
+    verifiedType: "Blue",
+  });
+});
+
+test("mergeProfiles preserves existing counts when partial update has null or undefined counts", () => {
+  const full = {
+    handle: "lamiin00",
+    name: "Cabal Degen",
+    followersCount: 558,
+    followingCount: 914,
+    isVerified: false,
+    verifiedType: null,
+  };
+  const partialNull = {
+    handle: "lamiin00",
+    name: "Cabal Degen",
+    followersCount: null,
+    followingCount: undefined,
+    isVerified: null,
+    verifiedType: null,
+  };
+  const merged = mergeProfiles(full, partialNull);
+  assert.equal(merged.followersCount, 558);
+  assert.equal(merged.followingCount, 914);
+  assert.equal(merged.isVerified, false);
+});
+
+test("walks large TweetDetail payloads past heavy telemetry/media noise without truncating replies", () => {
+  const noisyEntries = [];
+  for (let i = 0; i < 40; i++) {
+    noisyEntries.push({
+      entryId: `noise-${i}`,
+      clientEventInfo: {
+        items: Array.from({ length: 800 }, (_, j) => ({ idx: j, nested: { v: j } })),
+      },
+      video_info: {
+        variants: Array.from({ length: 100 }, (_, j) => ({ bitrate: j })),
+      },
+    });
+  }
+  noisyEntries.push({
+    entryId: "reply-late",
+    content: {
+      itemContent: {
+        tweet_results: {
+          result: {
+            core: {
+              user_results: {
+                result: {
+                  __typename: "User",
+                  is_blue_verified: false,
+                  core: { screen_name: "LateReplyUser", name: "Late Reply" },
+                  relationship_counts: { followers: 120, following: 800 },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const users = extractUsersFromPayload({ entries: noisyEntries });
+  assert.equal(users.length, 1);
+  assert.equal(users[0].handle, "latereplyuser");
+  assert.equal(users[0].followersCount, 120);
+  assert.equal(users[0].followingCount, 800);
 });

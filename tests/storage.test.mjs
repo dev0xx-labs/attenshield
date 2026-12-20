@@ -116,3 +116,63 @@ test("JSON export and import round-trip and validation", () => {
   assert.throws(() => parseImportPayload("{}"), /must contain/);
   assert.throws(() => parseImportPayload("[]"), /expected a JSON object/);
 });
+
+test("partial profile updates never clobber existing follower/following counts, and full updates enrich null entries", () => {
+  const now = 20_000_000;
+
+  // 1. Seed with a null-count entry (e.g., from an older cache or partial hover node)
+  let cache = mergeUsersIntoCache(
+    {},
+    [
+      {
+        handle: "@lAmiin00",
+        name: "Cabal Degen",
+        followersCount: null,
+        followingCount: null,
+        isVerified: false,
+        verifiedType: null,
+      },
+    ],
+    now - 1000
+  );
+  assert.equal(cache.lamiin00.followersCount, null);
+  assert.equal(cache.lamiin00.followingCount, null);
+
+  // 2. Full GraphQL payload populates counts
+  cache = mergeUsersIntoCache(
+    cache,
+    [
+      {
+        handle: "lAmiin00",
+        name: "Cabal Degen",
+        followersCount: 558,
+        followingCount: 914,
+        isVerified: false,
+        verifiedType: null,
+      },
+    ],
+    now
+  );
+  assert.equal(cache.lamiin00.followersCount, 558);
+  assert.equal(cache.lamiin00.followingCount, 914);
+
+  // 3. Subsequent partial update (null / undefined / NaN counts) MUST NOT clobber 558 / 914
+  cache = mergeUsersIntoCache(
+    cache,
+    [
+      {
+        handle: "lamiin00",
+        name: null,
+        followersCount: undefined,
+        followingCount: Number.NaN,
+        isVerified: null,
+        verifiedType: null,
+      },
+    ],
+    now + 1000
+  );
+  assert.equal(cache.lamiin00.name, "Cabal Degen");
+  assert.equal(cache.lamiin00.followersCount, 558);
+  assert.equal(cache.lamiin00.followingCount, 914);
+  assert.equal(cache.lamiin00.isVerified, false);
+});

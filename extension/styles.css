@@ -1,6 +1,7 @@
 /* X Shield — Content Styles */
 
 /* Hard-hide mode (default): collapse tweet safely without detaching React DOM nodes */
+article[data-xs-hidden="hard"],
 [data-xs-hidden="hard"] {
   height: 0 !important;
   min-height: 0 !important;
@@ -10,7 +11,11 @@
   border: 0 !important;
   overflow: hidden !important;
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
+  box-sizing: border-box !important;
+  line-height: 0 !important;
+  font-size: 0 !important;
 }
 
 [data-xs-hidden="hard"] > * {

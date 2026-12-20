@@ -409,3 +409,27 @@ test("master enabled=false disables all filtering", () => {
   assert.equal(res.hide, false);
   assert.equal(res.reason, null);
 });
+
+test("reproduces live TweetDetail reply @lAmiin00 (unverified, 914 following > 558 followers)", () => {
+  const cfg = makeConfig();
+  const res = evaluateTweet(
+    {
+      authorHandle: "lamiin00",
+      authorName: "Cabal Degen",
+      text: "lfg $ANITA",
+      hasMedia: false,
+      domVerified: false,
+      profile: {
+        handle: "lamiin00",
+        name: "Cabal Degen",
+        followersCount: 558,
+        followingCount: 914,
+        isVerified: false,
+        verifiedType: null,
+      },
+    },
+    cfg
+  );
+  assert.equal(res.hide, true);
+  assert.equal(res.reason, FILTER_REASONS.RATIO);
+});

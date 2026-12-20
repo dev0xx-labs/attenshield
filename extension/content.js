@@ -37,7 +37,32 @@
     CELL_HIDDEN: "data-xs-cell-hidden",
     BTN_INJECTED: "data-xs-btn",
     PEEKED: "data-xs-peeked",
+    DEBUG_HANDLE: "data-x-shield-handle",
+    DEBUG_PROFILE: "data-x-shield-profile",
+    DEBUG_DECISION: "data-x-shield-decision",
   };
+
+  const RESERVED_PATHS = new Set([
+    "i",
+    "home",
+    "explore",
+    "search",
+    "notifications",
+    "messages",
+    "settings",
+    "compose",
+    "hashtag",
+    "intent",
+    "tos",
+    "privacy",
+    "login",
+    "signup",
+    "logout",
+    "jobs",
+    "lists",
+    "bookmarks",
+    "communities",
+  ]);
 
   const MESSAGE_SOURCE = "x-shield-interceptor";
   const MESSAGE_TYPE = "X_SHIELD_USERS";
@@ -62,6 +87,7 @@
   let scanScheduled = false;
   let statsTimer = null;
   let initialized = false;
+  let lastUrl = location.href;
 
   // Map<tweetKey, reason> for deduplicated per-page live stats across virtualization
   const hiddenRegistry = new Map();
@@ -79,6 +105,11 @@
           const tag = child.tagName;
           if (tag === "BR") {
             out += "\n";
+          } else if (
+            child.classList &&
+            child.classList.contains("xs-block-btn")
+          ) {
+            continue;
           } else if (tag === "IMG") {
             const alt = child.getAttribute("alt");
             if (alt) out += alt;
@@ -92,44 +123,117 @@
     return out;
   }
 
-  function extractHandleFromUserName(userNameEl) {
-    if (!userNameEl) return null;
-    // Prefer explicit @handle text inside spans
-    const text = userNameEl.textContent || "";
-    const match = text.match(/@([A-Za-z0-9_]{1,32})/);
-    if (match) return match[1].toLowerCase();
+  function parseProfileHrefHandle(href) {
+    if (typeof href !== "string" || !href.startsWith("/")) return null;
+    const pathOnly = href.split(/[?#]/)[0];
+    const parts = pathOnly.replace(/^\/+/, "").split("/").filter(Boolean);
+    if (parts.length === 0) return null;
+    const seg = parts[0];
+    if (!/^[A-Za-z0-9_]{1,32}$/.test(seg)) return null;
+    const lower = seg.toLowerCase();
+    if (RESERVED_PATHS.has(lower)) return null;
+    return { handle: lower, segments: parts.length, second: parts[1] || "" };
+  }
 
-    // Fallback to profile link href="/handle"
-    const links = userNameEl.querySelectorAll('a[href^="/"]');
-    for (const link of links) {
-      const href = link.getAttribute("href") || "";
-      const seg = href.replace(/^\//, "").split("/")[0];
-      if (
-        seg &&
-        /^[A-Za-z0-9_]{1,32}$/.test(seg) &&
-        !["i", "home", "explore", "search", "notifications", "messages"].includes(
-          seg.toLowerCase()
-        )
-      ) {
-        return seg.toLowerCase();
+  function extractHandleFromUserName(userNameEl, tweetEl) {
+    if (userNameEl) {
+      const links = userNameEl.querySelectorAll('a[href^="/"]');
+
+      // 1. Exact @handle link inside User-Name (immune to Ethos links and "@foo" in display names)
+      for (const link of links) {
+        const parsed = parseProfileHrefHandle(link.getAttribute("href") || "");
+        if (!parsed || parsed.segments !== 1) continue;
+        const txt = (link.textContent || "").trim();
+        const exact = txt.match(/^@([A-Za-z0-9_]{1,32})$/);
+        if (exact && exact[1].toLowerCase() === parsed.handle) {
+          return parsed.handle;
+        }
+      }
+
+      // 2. Exact @handle span/leaf element (e.g. non-linked @handle)
+      const spans = userNameEl.querySelectorAll("span");
+      for (const sp of spans) {
+        const txt = (sp.textContent || "").trim();
+        const exact = txt.match(/^@([A-Za-z0-9_]{1,32})$/);
+        if (exact) {
+          const candidate = exact[1].toLowerCase();
+          const parentLink = sp.closest('a[href^="/"]');
+          if (parentLink) {
+            const parsed = parseProfileHrefHandle(
+              parentLink.getAttribute("href") || ""
+            );
+            if (parsed && parsed.segments === 1 && parsed.handle !== candidate) {
+              continue;
+            }
+          }
+          return candidate;
+        }
+      }
+
+      // 3. Single-segment profile link href="/handle" inside User-Name
+      for (const link of links) {
+        const parsed = parseProfileHrefHandle(link.getAttribute("href") || "");
+        if (parsed && parsed.segments === 1) {
+          return parsed.handle;
+        }
+      }
+
+      // 4. Status permalink inside User-Name: /<handle>/status/<id>
+      for (const link of links) {
+        const parsed = parseProfileHrefHandle(link.getAttribute("href") || "");
+        if (parsed && parsed.second === "status") {
+          return parsed.handle;
+        }
       }
     }
+
+    // 5. Fallback to primary tweet's avatar link or status link (excluding nested quoted tweets)
+    if (tweetEl) {
+      const avatarLink = tweetEl.querySelector(
+        '[data-testid="Tweet-User-Avatar"] a[href^="/"]'
+      );
+      if (avatarLink && avatarLink.closest(SELECTORS.TWEET) === tweetEl) {
+        const parsed = parseProfileHrefHandle(
+          avatarLink.getAttribute("href") || ""
+        );
+        if (parsed && parsed.segments === 1) return parsed.handle;
+      }
+
+      const statusLinks = tweetEl.querySelectorAll('a[href*="/status/"]');
+      for (const link of statusLinks) {
+        if (link.closest(SELECTORS.TWEET) !== tweetEl) continue;
+        const parsed = parseProfileHrefHandle(link.getAttribute("href") || "");
+        if (parsed && parsed.second === "status") return parsed.handle;
+      }
+    }
+
+    // 6. Last resort: last @handle occurrence in User-Name text (after display name)
+    if (userNameEl) {
+      const text = userNameEl.textContent || "";
+      const matches = text.match(/@([A-Za-z0-9_]{1,32})/g);
+      if (matches && matches.length > 0) {
+        return matches[matches.length - 1].slice(1).toLowerCase();
+      }
+    }
+
     return null;
   }
 
   function extractDisplayNameFromUserName(userNameEl) {
     if (!userNameEl) return "";
-    // Clone-free extraction: on X, the first link in User-Name holds the display name (including Twemoji <img>)
-    const firstLink = userNameEl.querySelector('a[href^="/"]');
-    if (firstLink) {
-      const raw = extractTextWithEmojis(firstLink).trim();
+    // Clone-free extraction: on X, the first single-segment profile link holds the display name
+    const links = userNameEl.querySelectorAll('a[href^="/"]');
+    for (const link of links) {
+      const parsed = parseProfileHrefHandle(link.getAttribute("href") || "");
+      if (!parsed || parsed.segments !== 1) continue;
+      const raw = extractTextWithEmojis(link).trim();
       if (raw && !raw.startsWith("@")) {
         return raw;
       }
     }
     // Fallback: take full text with emojis before @handle
     const full = extractTextWithEmojis(userNameEl);
-    const atIdx = full.indexOf("@");
+    const atIdx = full.lastIndexOf("@");
     return (atIdx > 0 ? full.slice(0, atIdx) : full).trim();
   }
 
@@ -159,13 +263,13 @@
   function parseTweetDom(tweetEl) {
     const userNameEls = tweetEl.querySelectorAll(SELECTORS.USER_NAME);
     const primaryUserEl = userNameEls[0] || null;
-    const authorHandle = extractHandleFromUserName(primaryUserEl);
+    const authorHandle = extractHandleFromUserName(primaryUserEl, tweetEl);
     const authorName = extractDisplayNameFromUserName(primaryUserEl);
 
     const quotedHandles = [];
     const quotedNames = [];
     for (let i = 1; i < userNameEls.length; i++) {
-      const qh = extractHandleFromUserName(userNameEls[i]);
+      const qh = extractHandleFromUserName(userNameEls[i], null);
       if (qh) quotedHandles.push(qh);
       const qn = extractDisplayNameFromUserName(userNameEls[i]);
       if (qn) quotedNames.push(qn);
@@ -245,11 +349,38 @@
     if (bar) bar.remove();
   }
 
-  function applyHiddenState(tweetEl, decision, authorHandle) {
+  function formatDebugProfile(profile, domVerified) {
+    const domPart = `domVer=${domVerified ? "true" : "false"}`;
+    if (!profile) return `none;${domPart}`;
+    const flw =
+      typeof profile.followersCount === "number" ? profile.followersCount : "?";
+    const ing =
+      typeof profile.followingCount === "number" ? profile.followingCount : "?";
+    const ver =
+      typeof profile.isVerified === "boolean" ? String(profile.isVerified) : "?";
+    return `flw=${flw};ing=${ing};ver=${ver};${domPart}`;
+  }
+
+  function stampDebugAttributes(tweetEl, parsed, decisionText) {
+    tweetEl.setAttribute(
+      ATTRS.DEBUG_HANDLE,
+      parsed.authorHandle || "unknown"
+    );
+    tweetEl.setAttribute(
+      ATTRS.DEBUG_PROFILE,
+      formatDebugProfile(parsed.profile, parsed.domVerified)
+    );
+    tweetEl.setAttribute(ATTRS.DEBUG_DECISION, decisionText);
+  }
+
+  function applyHiddenState(tweetEl, decision, authorHandle, tweetKey) {
     const mode = settings.hideMode === "placeholder" ? "placeholder" : "hard";
 
-    // Respect user's explicit one-time peek in placeholder mode
-    if (mode === "placeholder" && tweetEl.getAttribute(ATTRS.PEEKED) === "true") {
+    // Respect user's explicit one-time peek for this specific tweet in placeholder mode
+    if (
+      mode === "placeholder" &&
+      tweetEl.getAttribute(ATTRS.PEEKED) === tweetKey
+    ) {
       return;
     }
 
@@ -276,7 +407,8 @@
         peekBtn.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          tweetEl.setAttribute(ATTRS.PEEKED, "true");
+          const currentKey = bar.getAttribute("data-xs-key") || tweetKey;
+          tweetEl.setAttribute(ATTRS.PEEKED, currentKey);
           tweetEl.removeAttribute(ATTRS.HIDDEN);
           bar.remove();
         });
@@ -284,6 +416,7 @@
         bar.appendChild(peekBtn);
         tweetEl.prepend(bar);
       }
+      bar.setAttribute("data-xs-key", tweetKey);
       const labelEl = bar.querySelector(".xs-placeholder-label");
       if (labelEl) {
         const reasonName = REASON_LABELS[decision.reason] || "Shielded";
@@ -382,6 +515,12 @@
   }
 
   function evaluateAllTweets(resetRegistry) {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      resetRegistry = true;
+      requestInterceptorSync();
+    }
+
     if (resetRegistry) {
       hiddenRegistry.clear();
     }
@@ -390,7 +529,15 @@
 
     if (!settings.enabled) {
       for (const tweetEl of tweets) {
+        if (
+          tweetEl.parentElement &&
+          tweetEl.parentElement.closest(SELECTORS.TWEET)
+        ) {
+          continue;
+        }
         unhideTweet(tweetEl);
+        const parsed = parseTweetDom(tweetEl);
+        stampDebugAttributes(tweetEl, parsed, "disabled");
       }
       removeAllQuickBlockButtons();
       hiddenRegistry.clear();
@@ -416,9 +563,15 @@
         nameList: matchers.nameList,
       });
 
+      stampDebugAttributes(
+        tweetEl,
+        parsed,
+        decision.hide ? `hide:${decision.reason || "filtered"}` : "allow"
+      );
+
       if (decision.hide) {
         hiddenRegistry.set(parsed.key, decision.reason);
-        applyHiddenState(tweetEl, decision, parsed.authorHandle);
+        applyHiddenState(tweetEl, decision, parsed.authorHandle, parsed.key);
       } else {
         if (hiddenRegistry.has(parsed.key)) {
           hiddenRegistry.delete(parsed.key);
@@ -430,13 +583,27 @@
     scheduleStatsPublish();
   }
 
+  function requestInterceptorSync() {
+    try {
+      window.postMessage(
+        { source: REQUEST_SOURCE, type: REQUEST_TYPE },
+        "*"
+      );
+    } catch (_) {}
+  }
+
   function scheduleScan() {
     if (scanScheduled) return;
     scanScheduled = true;
-    requestAnimationFrame(() => {
+    const runScan = () => {
       scanScheduled = false;
       evaluateAllTweets(false);
-    });
+    };
+    if (document.hidden) {
+      setTimeout(runScan, 50);
+    } else {
+      requestAnimationFrame(runScan);
+    }
   }
 
   function scheduleCacheFlush() {
@@ -470,12 +637,12 @@
 
     if (!initialized) {
       earlyUsers.push(...data.users);
+      userCache = mergeUsersIntoCache(userCache, data.users, Date.now());
+      return;
     }
     userCache = mergeUsersIntoCache(userCache, data.users, Date.now());
     scheduleCacheFlush();
-    if (initialized) {
-      scheduleScan();
-    }
+    scheduleScan();
   });
 
   async function loadState() {
@@ -491,11 +658,40 @@
     blockedNames = normalizeNameList(data[STORAGE_KEYS.BLOCKED_NAMES]);
     matchers = buildBlocklistMatchers(blockedHandles, blockedNames);
     const storedCache = pruneUserCache(data[STORAGE_KEYS.USER_CACHE], Date.now());
-    userCache =
-      earlyUsers.length > 0
-        ? mergeUsersIntoCache(storedCache, earlyUsers, Date.now())
-        : storedCache;
+    const hadEarlyUsers = earlyUsers.length > 0;
+    userCache = hadEarlyUsers
+      ? mergeUsersIntoCache(storedCache, earlyUsers, Date.now())
+      : storedCache;
     earlyUsers = [];
+    if (hadEarlyUsers) {
+      scheduleCacheFlush();
+    }
+  }
+
+  function mergeExternalCache(nextVal) {
+    let changed = false;
+    const incomingList = [];
+    for (const [key, entry] of Object.entries(nextVal)) {
+      const handle = normalizeHandle(key);
+      if (!handle || !entry || typeof entry !== "object") continue;
+      const cur = userCache[handle];
+      const differs =
+        !cur ||
+        (typeof entry.followersCount === "number" &&
+          cur.followersCount !== entry.followersCount) ||
+        (typeof entry.followingCount === "number" &&
+          cur.followingCount !== entry.followingCount) ||
+        (entry.isVerified === true && cur.isVerified !== true) ||
+        (entry.name && !cur.name);
+      if (differs) {
+        changed = true;
+        incomingList.push({ ...entry, handle });
+      }
+    }
+    if (changed) {
+      userCache = mergeUsersIntoCache(userCache, incomingList, Date.now());
+    }
+    return changed;
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -526,11 +722,12 @@
     }
     if (changes[STORAGE_KEYS.USER_CACHE]) {
       const nextVal = changes[STORAGE_KEYS.USER_CACHE].newValue;
-      // Only overwrite local cache if it was explicitly cleared or externally changed
       if (!nextVal || Object.keys(nextVal).length === 0) {
         userCache = {};
         shouldReevaluate = true;
         shouldResetRegistry = true;
+      } else if (mergeExternalCache(nextVal)) {
+        shouldReevaluate = true;
       }
     }
 
@@ -560,11 +757,12 @@
     await loadState();
     initialized = true;
     // Replay any GraphQL users intercepted before this content script attached
-    window.postMessage(
-      { source: REQUEST_SOURCE, type: REQUEST_TYPE },
-      "*"
-    );
+    requestInterceptorSync();
     evaluateAllTweets(true);
+
+    window.addEventListener("popstate", () => {
+      scheduleScan();
+    });
 
     const observer = new MutationObserver(() => {
       scheduleScan();

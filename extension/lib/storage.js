@@ -73,11 +73,13 @@
             handle,
             name: typeof entry.name === "string" ? entry.name : null,
             followersCount:
-              typeof entry.followersCount === "number"
+              typeof entry.followersCount === "number" &&
+              Number.isFinite(entry.followersCount)
                 ? entry.followersCount
                 : null,
             followingCount:
-              typeof entry.followingCount === "number"
+              typeof entry.followingCount === "number" &&
+              Number.isFinite(entry.followingCount)
                 ? entry.followingCount
                 : null,
             isVerified:
@@ -117,13 +119,15 @@
         handle,
         name: user.name || (prev && prev.name) || null,
         followersCount:
-          typeof user.followersCount === "number"
+          typeof user.followersCount === "number" &&
+          Number.isFinite(user.followersCount)
             ? user.followersCount
             : prev
               ? prev.followersCount
               : null,
         followingCount:
-          typeof user.followingCount === "number"
+          typeof user.followingCount === "number" &&
+          Number.isFinite(user.followingCount)
             ? user.followingCount
             : prev
               ? prev.followingCount

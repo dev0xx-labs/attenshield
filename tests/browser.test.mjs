@@ -524,6 +524,173 @@ function buildMockGraphQLPayload() {
   };
 }
 
+function buildMockTweetDetailPayload() {
+  return {
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [
+          {
+            type: "TimelineAddEntries",
+            entries: [
+              {
+                entryId: "tweet-999001",
+                content: {
+                  itemContent: {
+                    tweet_results: {
+                      result: {
+                        __typename: "Tweet",
+                        core: {
+                          user_results: {
+                            result: {
+                              __typename: "User",
+                              rest_id: "5001",
+                              is_blue_verified: true,
+                              core: {
+                                screen_name: "focal_verified",
+                                name: "Focal Author",
+                              },
+                              relationship_counts: {
+                                followers: 25000,
+                                following: 400,
+                              },
+                              verification: {
+                                verified: false,
+                                verified_type: "Blue",
+                              },
+                              legacy: { default_profile: false },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              {
+                entryId: "conversationthread-999002",
+                content: {
+                  items: [
+                    {
+                      item: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              __typename: "TweetWithVisibilityResults",
+                              tweet: {
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "5002",
+                                      is_blue_verified: false,
+                                      core: {
+                                        screen_name: "K_e_nt_a",
+                                        name: "KENTA",
+                                      },
+                                      relationship_counts: {
+                                        followers: 1500,
+                                        following: 420,
+                                      },
+                                      verification: {
+                                        verified: false,
+                                        verified_type: "None",
+                                      },
+                                      legacy: { default_profile: false },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    {
+                      item: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              __typename: "TweetWithVisibilityResults",
+                              tweet: {
+                                core: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "5003",
+                                      is_blue_verified: false,
+                                      core: {
+                                        screen_name: "lAmiin00",
+                                        name: "Cabal Degen",
+                                      },
+                                      relationship_counts: {
+                                        followers: 558,
+                                        following: 914,
+                                      },
+                                      verification: {
+                                        verified: false,
+                                        verified_type: "None",
+                                      },
+                                      legacy: { default_profile: true },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    {
+                      item: {
+                        itemContent: {
+                          tweet_results: {
+                            result: {
+                              __typename: "User",
+                              core: {
+                                screen_name: "split_legacy_reply",
+                                name: "Split @inkonchain",
+                              },
+                              legacy: {
+                                followers_count: 180,
+                                friends_count: 120,
+                                verified: false,
+                              },
+                              is_blue_verified: false,
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+function buildPartialHoverCardPayload() {
+  return {
+    data: {
+      user: {
+        result: {
+          __typename: "User",
+          core: {
+            screen_name: "lAmiin00",
+            name: "Cabal Degen",
+          },
+          legacy: {
+            default_profile: true,
+          },
+        },
+      },
+    },
+  };
+}
+
 async function launchChromiumWithExtension(chromiumBin, extDir, userDataDir) {
   const proc = spawn(
     chromiumBin,
@@ -581,6 +748,16 @@ async function run() {
     if (req.url && req.url.startsWith("/i/api/graphql/HomeTimeline")) {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(buildMockGraphQLPayload()));
+      return;
+    }
+    if (req.url && req.url.startsWith("/i/api/graphql/xyz/TweetDetail")) {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(buildMockTweetDetailPayload()));
+      return;
+    }
+    if (req.url && req.url.startsWith("/i/api/graphql/xyz/UserByScreenName")) {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(buildPartialHoverCardPayload()));
       return;
     }
     if (req.url === "/mock-timeline.html") {
@@ -889,6 +1066,206 @@ async function run() {
     );
     console.log(
       "[PASS] Live mode switching (Hard Hide <-> Collapsed Peek) and popup live stats verified with zero console errors"
+    );
+
+    // 2E. SPA Navigation to TweetDetail + 2026 relationship_counts + Ethos badges + partial profile merge
+    await client.evaluate(
+      `document.getElementById("modeHard").click()`,
+      popupSid
+    );
+
+    await waitFor(
+      () =>
+        client.evaluate(
+          `document.getElementById("tweet-bad-ratio").getAttribute("data-xs-hidden") === "hard"`,
+          pageSid
+        ),
+      5000
+    );
+
+    // Simulate SPA navigation to a TweetDetail page with Ethos-like links/badges and replies
+    await client.evaluate(
+      `(() => {
+        history.pushState({}, "", "/focal_verified/status/999001");
+        const main = document.getElementById("timeline");
+        main.innerHTML = \`
+          <div data-testid="cellInnerDiv" id="td-focal">
+            <article data-testid="tweet" id="tweet-td-focal" data-tweet-id="999001">
+              <div data-testid="Tweet-User-Avatar">
+                <a href="/focal_verified">avatar</a>
+                <a href="https://app.ethos.network/profile/x/focal_verified" class="ethos-badge">1850 ≡</a>
+              </div>
+              <div data-testid="User-Name">
+                <a href="/focal_verified"><span>Focal Author</span></a>
+                <svg data-testid="icon-verified" width="16" height="16"></svg>
+                <a href="/focal_verified"><span>@focal_verified</span></a>
+              </div>
+              <div data-testid="tweetText">Main focal tweet about inkchain.</div>
+              <a href="/focal_verified/status/999001">2h</a>
+            </article>
+          </div>
+
+          <div data-testid="cellInnerDiv" id="td-reply-kenta">
+            <article data-testid="tweet" id="tweet-td-kenta" data-tweet-id="999002">
+              <div data-testid="Tweet-User-Avatar">
+                <a href="/K_e_nt_a">avatar</a>
+                <a href="https://app.ethos.network/profile/x/K_e_nt_a" class="ethos-badge">1400 ≡</a>
+              </div>
+              <div data-testid="User-Name">
+                <a href="https://app.ethos.network/profile/x/K_e_nt_a" class="ethos-inline">1400 ≡</a>
+                <a href="/K_e_nt_a"><span>KENTA</span></a>
+                <a href="/K_e_nt_a"><span>@K_e_nt_a</span></a>
+                <span>·</span>
+                <a href="/K_e_nt_a/status/999002"><time>1h</time></a>
+                <svg data-testid="grok-icon" width="14" height="14"></svg>
+              </div>
+              <div data-testid="tweetText">$ANITA mascot of inkchain</div>
+            </article>
+          </div>
+
+          <div data-testid="cellInnerDiv" id="td-reply-lamiin">
+            <article data-testid="tweet" id="tweet-td-lamiin" data-tweet-id="999003">
+              <div data-testid="Tweet-User-Avatar">
+                <a href="/lAmiin00">avatar</a>
+                <a href="https://app.ethos.network/profile/x/lAmiin00" class="ethos-badge">1200 ≡</a>
+              </div>
+              <div data-testid="User-Name">
+                <a href="https://app.ethos.network/profile/x/lAmiin00" class="ethos-inline">1200 ≡</a>
+                <a href="/lAmiin00"><span>Cabal Degen</span></a>
+                <a href="/lAmiin00"><span>@lAmiin00</span></a>
+                <span>·</span>
+                <a href="/lAmiin00/status/999003"><time>1h</time></a>
+                <svg data-testid="non-verified-grey-icon" width="14" height="14"></svg>
+              </div>
+              <div data-testid="tweetText">lfg $ANITA</div>
+            </article>
+          </div>
+
+          <div data-testid="cellInnerDiv" id="td-reply-split">
+            <article data-testid="tweet" id="tweet-td-split" data-tweet-id="999004">
+              <div data-testid="User-Name">
+                <a href="/split_legacy_reply"><span>Split @inkonchain</span></a>
+                <a href="/split_legacy_reply"><span>@split_legacy_reply</span></a>
+                <span>·</span>
+                <a href="/split_legacy_reply/status/999004"><time>45m</time></a>
+              </div>
+              <div data-testid="tweetText">gm everyone</div>
+            </article>
+          </div>
+        \`;
+        return fetch("/i/api/graphql/xyz/TweetDetail?variables=%7B%7D").then(r => r.json());
+      })()`,
+      pageSid
+    );
+
+    const tdStates = await waitFor(async () => {
+      const s = await client.evaluate(
+        `(() => {
+          const ids = ["tweet-td-focal", "tweet-td-kenta", "tweet-td-lamiin", "tweet-td-split"];
+          const out = {};
+          for (const id of ids) {
+            const el = document.getElementById(id);
+            out[id] = {
+              hidden: el.getAttribute("data-xs-hidden"),
+              reason: el.getAttribute("data-xs-reason"),
+              handle: el.getAttribute("data-x-shield-handle"),
+              profile: el.getAttribute("data-x-shield-profile"),
+              decision: el.getAttribute("data-x-shield-decision"),
+            };
+          }
+          return out;
+        })()`,
+        pageSid
+      );
+      if (
+        s["tweet-td-lamiin"].hidden === "hard" &&
+        s["tweet-td-split"].hidden === "hard"
+      ) {
+        return s;
+      }
+      return null;
+    }, 8000);
+
+    // Focal tweet & healthy reply stay visible
+    assert.equal(tdStates["tweet-td-focal"].hidden, null);
+    assert.equal(tdStates["tweet-td-focal"].handle, "focal_verified");
+    assert.equal(tdStates["tweet-td-focal"].decision, "allow");
+
+    assert.equal(tdStates["tweet-td-kenta"].hidden, null);
+    assert.equal(tdStates["tweet-td-kenta"].handle, "k_e_nt_a");
+    assert.equal(
+      tdStates["tweet-td-kenta"].profile,
+      "flw=1500;ing=420;ver=false;domVer=false"
+    );
+    assert.equal(tdStates["tweet-td-kenta"].decision, "allow");
+
+    // @lAmiin00 (unverified, 914 following > 558 followers, Ethos badges present) MUST be hidden as ratio
+    assert.equal(tdStates["tweet-td-lamiin"].hidden, "hard");
+    assert.equal(tdStates["tweet-td-lamiin"].reason, "ratio");
+    assert.equal(tdStates["tweet-td-lamiin"].handle, "lamiin00");
+    assert.equal(
+      tdStates["tweet-td-lamiin"].profile,
+      "flw=558;ing=914;ver=false;domVer=false"
+    );
+    assert.equal(tdStates["tweet-td-lamiin"].decision, "hide:ratio");
+
+    // Display name containing "@inkonchain" must still resolve real handle @split_legacy_reply and hide for low_followers
+    assert.equal(tdStates["tweet-td-split"].hidden, "hard");
+    assert.equal(tdStates["tweet-td-split"].reason, "low_followers");
+    assert.equal(tdStates["tweet-td-split"].handle, "split_legacy_reply");
+    assert.equal(
+      tdStates["tweet-td-split"].profile,
+      "flw=180;ing=120;ver=false;domVer=false"
+    );
+    assert.equal(tdStates["tweet-td-split"].decision, "hide:low_followers");
+
+    // Fire a subsequent partial UserByScreenName XHR without counts -> MUST NOT clobber @lAmiin00 counts or unhide it
+    await client.evaluate(
+      `new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", "/i/api/graphql/xyz/UserByScreenName?variables=%7B%7D");
+        xhr.onload = () => resolve(xhr.status);
+        xhr.onerror = reject;
+        xhr.send();
+      })`,
+      pageSid
+    );
+
+    // Give content script time to process the partial update and verify stats reset on SPA nav (2 hidden on TweetDetail)
+    const tdPopupTotal = await waitFor(async () => {
+      const val = await client.evaluate(
+        `document.getElementById("statTotal").textContent`,
+        popupSid
+      );
+      return val === "2" ? val : null;
+    }, 5000);
+    assert.equal(tdPopupTotal, "2");
+
+    const lamiinAfterPartial = await client.evaluate(
+      `(() => {
+        const el = document.getElementById("tweet-td-lamiin");
+        return {
+          hidden: el.getAttribute("data-xs-hidden"),
+          profile: el.getAttribute("data-x-shield-profile"),
+          decision: el.getAttribute("data-x-shield-decision"),
+        };
+      })()`,
+      pageSid
+    );
+    assert.equal(lamiinAfterPartial.hidden, "hard");
+    assert.equal(
+      lamiinAfterPartial.profile,
+      "flw=558;ing=914;ver=false;domVer=false"
+    );
+    assert.equal(lamiinAfterPartial.decision, "hide:ratio");
+
+    assert.equal(
+      client.consoleErrors.length,
+      0,
+      `Console errors detected: ${client.consoleErrors.join("; ")}`
+    );
+    console.log(
+      "[PASS] TweetDetail SPA navigation + 2026 relationship_counts + Ethos DOM badges + partial XHR clobber protection + DevTools debug attributes verified"
     );
   } finally {
     const closeBrowser = async (b) => {
