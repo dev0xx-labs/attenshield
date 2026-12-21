@@ -31,7 +31,6 @@
   const ATTRS = {
     HIDDEN: "data-xs-hidden",
     REASON: "data-xs-reason",
-    CELL_HIDDEN: "data-xs-cell-hidden",
     BTN_INJECTED: "data-xs-btn",
     DEBUG_HANDLE: "data-attenshield-handle",
     DEBUG_PROFILE: "data-attenshield-profile",
@@ -83,6 +82,7 @@
   // Suppress repeated reports from MutationObserver scans in this document.
   // The worker owns persistent deduplication across tabs and reloads.
   const reported = new Set();
+  const peeked = new WeakMap();
 
   function extractTextWithEmojis(node) {
     if (!node) return "";
@@ -326,13 +326,6 @@
     };
   }
 
-  function findSafeCellContainer(tweetEl) {
-    const cell = tweetEl.closest(SELECTORS.CELL_INNER);
-    if (!cell) return null;
-    const tweetsInCell = cell.querySelectorAll(SELECTORS.TWEET);
-    return tweetsInCell.length === 1 ? cell : null;
-  }
-
   function formatDebugProfile(profile, domVerified) {
     const domPart = `domVer=${domVerified ? "true" : "false"}`;
     if (!profile) return `none;${domPart}`;
@@ -361,18 +354,40 @@
     tweetEl.setAttribute(ATTRS.DEBUG_DECISION, decisionText);
   }
 
-  function applyHiddenState(tweetEl, decision) {
-    tweetEl.setAttribute(ATTRS.HIDDEN, "hard");
+  function applyHiddenState(tweetEl, decision, key) {
+    if (peeked.get(tweetEl) === key) return;
+    peeked.delete(tweetEl);
+    tweetEl.setAttribute(ATTRS.HIDDEN, "placeholder");
     tweetEl.setAttribute(ATTRS.REASON, decision.reason || "filtered");
-    const cell = findSafeCellContainer(tweetEl);
-    if (cell) cell.setAttribute(ATTRS.CELL_HIDDEN, "true");
+    let bar = tweetEl.querySelector(":scope > .xs-placeholder-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "xs-placeholder-bar";
+      const label = document.createElement("span");
+      label.textContent = "Attenshield · Tweet hidden";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "xs-peek-btn";
+      button.textContent = "Peek";
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        peeked.set(tweetEl, bar.tweetKey);
+        tweetEl.removeAttribute(ATTRS.HIDDEN);
+        tweetEl.removeAttribute(ATTRS.REASON);
+        bar.remove();
+      });
+      bar.append(label, button);
+      tweetEl.prepend(bar);
+    }
+    bar.tweetKey = key;
   }
 
   function unhideTweet(tweetEl) {
     tweetEl.removeAttribute(ATTRS.HIDDEN);
     tweetEl.removeAttribute(ATTRS.REASON);
-    const cell = findSafeCellContainer(tweetEl);
-    if (cell) cell.removeAttribute(ATTRS.CELL_HIDDEN);
+    peeked.delete(tweetEl);
+    tweetEl.querySelector(":scope > .xs-placeholder-bar")?.remove();
   }
 
   function injectQuickBlockButton(tweetEl, authorHandle) {
@@ -488,8 +503,8 @@
       );
 
       if (decision.hide) {
-        applyHiddenState(tweetEl, decision);
         const key = getTweetKey(tweetEl, parsed.authorHandle, parsed.text);
+        applyHiddenState(tweetEl, decision, key);
         if (!reported.has(key)) {
           reported.add(key);
           entries.push({ key, reason: decision.reason });

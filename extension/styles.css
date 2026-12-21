@@ -1,35 +1,34 @@
 /* Attenshield — Content Styles */
 
-/* Collapse tweet safely without detaching React DOM nodes */
-article[data-xs-hidden="hard"],
-[data-xs-hidden="hard"] {
-  height: 0 !important;
-  min-height: 0 !important;
-  max-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-  box-sizing: border-box !important;
-  line-height: 0 !important;
-  font-size: 0 !important;
-}
-
-[data-xs-hidden="hard"] > * {
+[data-xs-hidden="placeholder"] > *:not(.xs-placeholder-bar) {
   display: none !important;
 }
 
-/* Collapse single-tweet virtualized cell borders/padding cleanly */
-[data-xs-cell-hidden="true"] {
+[data-xs-hidden="placeholder"] {
   min-height: 0 !important;
-  border: 0 !important;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
+  padding: 8px 16px !important;
+}
+
+.xs-placeholder-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: rgb(113, 118, 123);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.xs-peek-btn {
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: rgb(29, 155, 240);
+  font: inherit;
+  cursor: pointer;
+}
+
+.xs-peek-btn:hover {
+  text-decoration: underline;
 }
 
 /* Subtle in-feed quick-block button */

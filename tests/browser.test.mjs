@@ -1123,7 +1123,7 @@ async function verifyCumulativeStats(client, detailSid, popupSid, popupTargetId,
   assert.deepEqual(await readCounts(client, popupSid), ["13", "2", "3", "2"]);
   const secondSid = await openPage(client, mockUrl);
   await waitFor(() => client.evaluate(`
-    document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+    document.querySelectorAll('[data-xs-hidden="placeholder"]').length === 11
   `, secondSid));
 
   // Each tab mounts an old ID, one shared ID, a distinct ID, and the same no-link post.
@@ -1481,13 +1481,13 @@ async function run() {
         pageSid
       );
       if (
-        states["tweet-bot-ratio"].hidden === "hard" &&
-        states["tweet-follow-farm"].hidden === "hard" &&
-        states["tweet-bad-ratio"].hidden === "hard" &&
-        states["tweet-verified-bad-ratio"].hidden === "hard" &&
-        states["tweet-bio-hashtag"].hidden === "hard" &&
-        states["tweet-bio-link"].hidden === "hard" &&
-        states["tweet-low-followers"].hidden === "hard" &&
+        states["tweet-bot-ratio"].hidden === "placeholder" &&
+        states["tweet-follow-farm"].hidden === "placeholder" &&
+        states["tweet-bad-ratio"].hidden === "placeholder" &&
+        states["tweet-verified-bad-ratio"].hidden === "placeholder" &&
+        states["tweet-bio-hashtag"].hidden === "placeholder" &&
+        states["tweet-bio-link"].hidden === "placeholder" &&
+        states["tweet-low-followers"].hidden === "placeholder" &&
         states["tweet-quickblock-target"].hasQuickBlockBtn
       ) {
         return states;
@@ -1504,27 +1504,27 @@ async function run() {
     assert.equal(tweetStates["tweet-quickblock-target"].hidden, null);
 
     // Assert every filter rule hid its exact target tweet with exact reason
-    assert.equal(tweetStates["tweet-bot-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bot-ratio"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-bot-ratio"].reason, "bot_ratio");
-    assert.equal(tweetStates["tweet-follow-farm"].hidden, "hard");
+    assert.equal(tweetStates["tweet-follow-farm"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-follow-farm"].reason, "follow_farm");
-    assert.equal(tweetStates["tweet-verified-bad-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-verified-bad-ratio"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-verified-bad-ratio"].reason, "ratio");
-    assert.equal(tweetStates["tweet-bio-hashtag"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bio-hashtag"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-bio-hashtag"].reason, "bio_hashtag");
-    assert.equal(tweetStates["tweet-bio-link"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bio-link"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-bio-link"].reason, "bio_link");
-    assert.equal(tweetStates["tweet-blocked-handle"].hidden, "hard");
+    assert.equal(tweetStates["tweet-blocked-handle"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-blocked-handle"].reason, "blocklist");
     assert.equal(tweetStates["tweet-legacy-match"].hidden, null);
     assert.equal(tweetStates["tweet-legacy-match"].reason, null);
-    assert.equal(tweetStates["tweet-bad-ratio"].hidden, "hard");
+    assert.equal(tweetStates["tweet-bad-ratio"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-bad-ratio"].reason, "ratio");
-    assert.equal(tweetStates["tweet-low-followers"].hidden, "hard");
+    assert.equal(tweetStates["tweet-low-followers"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-low-followers"].reason, "low_followers");
-    assert.equal(tweetStates["tweet-weird-symbols"].hidden, "hard");
+    assert.equal(tweetStates["tweet-weird-symbols"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-weird-symbols"].reason, "weird_symbols");
-    assert.equal(tweetStates["tweet-image-symbols"].hidden, "hard");
+    assert.equal(tweetStates["tweet-image-symbols"].hidden, "placeholder");
     assert.equal(tweetStates["tweet-image-symbols"].reason, "image_symbols");
 
     console.log(
@@ -1545,7 +1545,7 @@ async function run() {
         })()`,
         pageSid
       );
-      return st.hidden === "hard" && st.reason === "blocklist";
+      return st.hidden === "placeholder" && st.reason === "blocklist";
     }, 5000);
 
     const storageAfterQuickBlock = await waitFor(async () => {
@@ -1579,13 +1579,23 @@ async function run() {
       "[PASS] Quick-block button hid @annoying_reply_guy immediately, persisted to chrome.storage.local, and updated live stats breakdown (11 hidden)"
     );
 
-    // 2D. Legacy preferences cannot override hard hiding or introduce banners.
+    // Each filtered tweet occupies a compact, visible stub and can be peeked.
     assert.equal(await client.evaluate(`(() => {
-      const hidden = [...document.querySelectorAll("[data-xs-hidden]")];
+      const hidden = [...document.querySelectorAll('[data-xs-hidden="placeholder"]')];
       return hidden.length === 11 && hidden.every(el =>
-        el.dataset.xsHidden === "hard" && el.getBoundingClientRect().height === 0
-      ) && !document.querySelector(".xs-placeholder-bar, .xs-peek-btn");
+        el.getBoundingClientRect().height > 0 &&
+        el.querySelector(":scope > .xs-placeholder-bar .xs-peek-btn") &&
+        getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display === "none"
+      );
     })()`, pageSid), true);
+    await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
+    assert.equal(await client.evaluate(`(() => {
+      const el = document.getElementById("tweet-blocked-handle");
+      return !el.hasAttribute("data-xs-hidden") && !el.querySelector(".xs-placeholder-bar") &&
+        getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none";
+    })()`, pageSid), true);
+    await client.evaluate('new Promise(resolve => setTimeout(resolve, 200))', pageSid);
+    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-placeholder-bar") === null', pageSid), true);
 
     // Verify popup live stats DOM reflects 11 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
     const popupStats = await waitFor(async () => {
@@ -1658,7 +1668,7 @@ async function run() {
     await waitFor(
       () =>
         client.evaluate(
-          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "hard" && document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === "hard"`,
+          `document.getElementById("tweet-bio-hashtag").getAttribute("data-xs-hidden") === "placeholder" && document.getElementById("tweet-bio-link").getAttribute("data-xs-hidden") === "placeholder"`,
           pageSid
         ),
       5000
@@ -1670,7 +1680,7 @@ async function run() {
       `Console errors detected: ${client.consoleErrors.join("; ")}`
     );
     console.log(
-      "[PASS] Hard hiding, live filter switching and popup live stats verified with zero console errors"
+      "[PASS] Placeholder rendering, Peek, live filter switching and popup live stats verified with zero console errors"
     );
 
     // Restore the threshold and verify that saving drops obsolete settings.
@@ -1686,14 +1696,15 @@ async function run() {
     for (const enabled of [false, true]) {
       await client.evaluate('document.querySelector(".status-control .slider").click()', popupSid);
       await waitFor(() => client.evaluate(`
-        document.querySelectorAll('[data-xs-hidden="hard"]').length === ${enabled ? 11 : 0}
+        document.querySelectorAll('[data-xs-hidden="placeholder"]').length === ${enabled ? 11 : 0}
       `, pageSid), 5000);
       assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
+      assert.equal(await client.evaluate('document.querySelectorAll(".xs-placeholder-bar").length', pageSid), enabled ? 11 : 0);
     }
     await client.send("Page.reload", {}, pageSid);
     await waitFor(() => client.evaluate(`
       performance.getEntriesByType("navigation")[0].type === "reload" &&
-      document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+      document.querySelectorAll('[data-xs-hidden="placeholder"]').length === 11
     `, pageSid), 5000);
     assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
 
@@ -1792,8 +1803,8 @@ async function run() {
         pageSid
       );
       if (
-        s["tweet-td-lamiin"].hidden === "hard" &&
-        s["tweet-td-split"].hidden === "hard"
+        s["tweet-td-lamiin"].hidden === "placeholder" &&
+        s["tweet-td-split"].hidden === "placeholder"
       ) {
         return s;
       }
@@ -1814,7 +1825,7 @@ async function run() {
     assert.equal(tdStates["tweet-td-kenta"].decision, "allow");
 
     // @lAmiin00 (unverified, 914 following > 558 followers, Ethos badges present) MUST be hidden as ratio
-    assert.equal(tdStates["tweet-td-lamiin"].hidden, "hard");
+    assert.equal(tdStates["tweet-td-lamiin"].hidden, "placeholder");
     assert.equal(tdStates["tweet-td-lamiin"].reason, "ratio");
     assert.equal(tdStates["tweet-td-lamiin"].handle, "lamiin00");
     assert.equal(
@@ -1824,7 +1835,7 @@ async function run() {
     assert.equal(tdStates["tweet-td-lamiin"].decision, "hide:ratio");
 
     // Display name containing "@inkonchain" must still resolve real handle @split_legacy_reply and hide for low_followers
-    assert.equal(tdStates["tweet-td-split"].hidden, "hard");
+    assert.equal(tdStates["tweet-td-split"].hidden, "placeholder");
     assert.equal(tdStates["tweet-td-split"].reason, "low_followers");
     assert.equal(tdStates["tweet-td-split"].handle, "split_legacy_reply");
     assert.equal(
@@ -1866,7 +1877,7 @@ async function run() {
       })()`,
       pageSid
     );
-    assert.equal(lamiinAfterPartial.hidden, "hard");
+    assert.equal(lamiinAfterPartial.hidden, "placeholder");
     assert.equal(
       lamiinAfterPartial.profile,
       "flw=558;ing=914;ver=false;domVer=false"
@@ -1895,7 +1906,7 @@ async function run() {
     assert.equal(previousIds.length, 17);
     const timeline = await openPage(restarted, mockUrl);
     await waitFor(() => restarted.evaluate(`
-      document.querySelectorAll('[data-xs-hidden="hard"]').length === 11
+      document.querySelectorAll('[data-xs-hidden="placeholder"]').length === 11
     `, timeline));
     assert.deepEqual(await readCounts(restarted, panel), ["17", "6", "3", "2"]);
     assert.deepEqual(restarted.consoleErrors, []);

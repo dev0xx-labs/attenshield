@@ -66,7 +66,6 @@ for (const size of [16, 24, 32, 48, 128]) {
 // Verify JS syntax and ensure zero TellrBot / auth / backend remnants
 const forbiddenPatterns = [
   /\b(?:hideMode|blockedNames|BLOCKED_NAMES|resetDefaultsBtn|clearCacheBtn|subTabNames)\b/,
-  /xs-(?:peek-btn|placeholder-bar)/,
   /tellr\.bot/i,
   /tellr/i,
   /accessToken/i,
