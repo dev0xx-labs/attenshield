@@ -52,7 +52,8 @@
 }
 
 /* Subtle in-feed quick-block button */
-.xs-block-btn {
+.xs-block-btn,
+.xs-whitelist-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -71,6 +72,8 @@
   transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
+[data-testid="tweet"]:hover .xs-whitelist-btn,
+.xs-whitelist-btn:focus-visible,
 [data-testid="tweet"]:hover .xs-block-btn,
 .xs-block-btn:focus-visible {
   opacity: 0.72;
@@ -83,7 +86,14 @@
   background: rgba(239, 68, 68, 0.12);
 }
 
-.xs-block-btn svg {
+.xs-whitelist-btn:hover {
+  opacity: 1;
+  color: #22a06b;
+  background: rgba(34, 160, 107, 0.12);
+}
+
+.xs-block-btn svg,
+.xs-whitelist-btn svg {
   width: 13px;
   height: 13px;
   display: block;

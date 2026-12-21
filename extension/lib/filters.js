@@ -340,6 +340,12 @@
    * @returns {{ hide: boolean, reason: string|null, detail: string|null }}
    */
   function evaluateTweet(tweet, config) {
+    const whitelist = config?.whitelistSet instanceof Set
+      ? config.whitelistSet
+      : new Set(Array.from(config?.whitelistedHandles || [], normalizeHandle));
+    if (whitelist.has(normalizeHandle(tweet.authorHandle))) {
+      return { hide: false, reason: null, detail: null };
+    }
     const settings = normalizeSettings(config && config.settings);
     if (!settings.enabled) {
       return { hide: false, reason: null, detail: null };

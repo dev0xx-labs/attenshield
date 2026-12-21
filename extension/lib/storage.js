@@ -192,6 +192,7 @@
       version: 1,
       exportedAt: new Date().toISOString(),
       blockedHandles: normalizeHandleList(state && state.blockedHandles),
+      whitelistedHandles: normalizeHandleList(state && state.whitelistedHandles),
       settings: normalizeSettings(state && state.settings),
     };
   }
@@ -206,17 +207,19 @@
     }
 
     const hasHandles = Array.isArray(parsed.blockedHandles);
+    const hasWhitelist = Array.isArray(parsed.whitelistedHandles);
     const hasSettings =
       parsed.settings && typeof parsed.settings === "object" && !Array.isArray(parsed.settings);
 
-    if (!hasHandles && !hasSettings) {
+    if (!hasHandles && !hasWhitelist && !hasSettings) {
       throw new Error(
-        "Backup JSON must contain blockedHandles or settings."
+        "Backup JSON must contain blockedHandles, whitelistedHandles or settings."
       );
     }
 
     return {
       blockedHandles: hasHandles ? normalizeHandleList(parsed.blockedHandles) : null,
+      whitelistedHandles: hasWhitelist ? normalizeHandleList(parsed.whitelistedHandles) : null,
       settings: hasSettings ? normalizeSettings(parsed.settings) : null,
     };
   }

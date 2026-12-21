@@ -73,6 +73,7 @@
 
   let settings = normalizeSettings(DEFAULT_SETTINGS);
   let handleSet = new Set();
+  let whitelistSet = new Set();
   let userCache = {};
   let scanScheduled = false;
   let scanFrame = null;
@@ -99,7 +100,7 @@
             out += "\n";
           } else if (
             child.classList &&
-            child.classList.contains("xs-block-btn")
+            (child.classList.contains("xs-block-btn") || child.classList.contains("xs-whitelist-btn"))
           ) {
             continue;
           } else if (tag === "IMG") {
@@ -389,6 +390,7 @@
         bar.remove();
         tweetEl.querySelector(".xs-block-btn")?.remove();
         tweetEl.removeAttribute(ATTRS.BTN_INJECTED);
+        injectWhitelistButton(tweetEl, parseTweetDom(tweetEl).authorHandle);
       });
       bar.append(reasons, button);
       tweetEl.prepend(bar);
@@ -412,12 +414,13 @@
     tweetEl.removeAttribute(ATTRS.HIDDEN);
     tweetEl.removeAttribute(ATTRS.REASON);
     peeked.delete(tweetEl);
+    tweetEl.querySelector(".xs-whitelist-btn")?.remove();
     tweetEl.querySelector(":scope > .xs-placeholder-bar")?.remove();
   }
 
   function injectQuickBlockButton(tweetEl, authorHandle) {
     if (!settings.enabled || !authorHandle) return;
-    if (tweetEl.getAttribute(ATTRS.BTN_INJECTED) === authorHandle) return;
+    if (tweetEl.getAttribute(ATTRS.BTN_INJECTED) === authorHandle && tweetEl.querySelector(".xs-block-btn")) return;
 
     const userNameEl = tweetEl.querySelector(SELECTORS.USER_NAME);
     if (!userNameEl) return;
@@ -443,6 +446,27 @@
     tweetEl.setAttribute(ATTRS.BTN_INJECTED, authorHandle);
   }
 
+  function injectWhitelistButton(tweetEl, authorHandle) {
+    if (!authorHandle || whitelistSet.has(authorHandle)) return;
+    const userNameEl = tweetEl.querySelector(SELECTORS.USER_NAME);
+    if (!userNameEl || userNameEl.querySelector(".xs-whitelist-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "xs-whitelist-btn";
+    btn.setAttribute("aria-label", `Whitelist @${authorHandle} with Attenshield`);
+    btn.title = `Whitelist @${authorHandle} with Attenshield`;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+    btn.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      whitelistSet.add(authorHandle);
+      handleSet.delete(authorHandle);
+      evaluateAllTweets();
+      await chrome.storage.local.set({ [STORAGE_KEYS.WHITELISTED_HANDLES]: [...whitelistSet], [STORAGE_KEYS.BLOCKED_HANDLES]: [...handleSet] });
+    });
+    userNameEl.appendChild(btn);
+  }
+
   function removeAllQuickBlockButtons() {
     document.querySelectorAll(".xs-block-btn").forEach((b) => b.remove());
     document
@@ -454,12 +478,14 @@
     const handle = normalizeHandle(rawHandle);
     if (!handle) return;
 
-    if (!handleSet.has(handle)) {
+    if (!handleSet.has(handle) || whitelistSet.has(handle)) {
+      whitelistSet.delete(handle);
       handleSet.add(handle);
       evaluateAllTweets();
       try {
         await chrome.storage.local.set({
           [STORAGE_KEYS.BLOCKED_HANDLES]: [...handleSet],
+          [STORAGE_KEYS.WHITELISTED_HANDLES]: [...whitelistSet],
         });
       } catch (_) {}
     } else {
@@ -518,9 +544,17 @@
 
       const parsed = parseTweetDom(tweetEl);
       const key = getTweetKey(tweetEl, parsed.authorHandle, parsed.text);
-      if (peeked.get(tweetEl) !== key) injectQuickBlockButton(tweetEl, parsed.authorHandle);
+      const isPeeked = peeked.get(tweetEl) === key;
+      if (isPeeked) {
+        tweetEl.querySelector(".xs-block-btn")?.remove();
+        tweetEl.removeAttribute(ATTRS.BTN_INJECTED);
+        injectWhitelistButton(tweetEl, parsed.authorHandle);
+      } else {
+        tweetEl.querySelector(".xs-whitelist-btn")?.remove();
+        injectQuickBlockButton(tweetEl, parsed.authorHandle);
+      }
 
-      const decision = evaluateTweet(parsed, { settings, handleSet });
+      const decision = evaluateTweet(parsed, { settings, handleSet, whitelistSet });
 
       stampDebugAttributes(
         tweetEl,
@@ -591,10 +625,12 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
+      STORAGE_KEYS.WHITELISTED_HANDLES,
     ]);
 
     settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
     handleSet = new Set(normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]));
+    whitelistSet = new Set(normalizeHandleList(data[STORAGE_KEYS.WHITELISTED_HANDLES]));
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -607,6 +643,11 @@
     }
     if (changes[STORAGE_KEYS.BLOCKED_HANDLES]) {
       handleSet = new Set(normalizeHandleList(changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue));
+      shouldReevaluate = true;
+    }
+
+    if (changes[STORAGE_KEYS.WHITELISTED_HANDLES]) {
+      whitelistSet = new Set(normalizeHandleList(changes[STORAGE_KEYS.WHITELISTED_HANDLES].newValue));
       shouldReevaluate = true;
     }
 

@@ -21,6 +21,7 @@
   let state = {
     settings: normalizeSettings(DEFAULT_SETTINGS),
     blockedHandles: [],
+    whitelistedHandles: [],
     stats: createEmptyStats(),
     activeTab: "filters",
     searchQuery: "",
@@ -176,11 +177,51 @@
     }
   }
 
+  function renderWhitelist() {
+    $("whitelistTotalCount").textContent = String(state.whitelistedHandles.length);
+    const container = $("whitelistList");
+    container.textContent = "";
+    if (!state.whitelistedHandles.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "No whitelisted handles";
+      container.appendChild(empty);
+      return;
+    }
+    for (const item of state.whitelistedHandles) {
+      const chip = document.createElement("div");
+      chip.className = "chip";
+      const span = document.createElement("span");
+      span.className = "chip-text mono";
+      span.textContent = `@${item}`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "chip-del";
+      del.dataset.item = item;
+      del.setAttribute("aria-label", `Remove ${item}`);
+      del.textContent = "×";
+      chip.append(span, del);
+      container.appendChild(chip);
+    }
+  }
+
+  async function addWhitelistEntries() {
+    const parsed = parseHandlesInput($("whitelistInput").value);
+    if (!parsed.length) { showToast("Enter valid X handles"); return; }
+    state.whitelistedHandles = normalizeHandleList([...state.whitelistedHandles, ...parsed]);
+    state.blockedHandles = state.blockedHandles.filter(handle => !parsed.includes(handle));
+    $("whitelistInput").value = "";
+    await chrome.storage.local.set({ [STORAGE_KEYS.WHITELISTED_HANDLES]: state.whitelistedHandles, [STORAGE_KEYS.BLOCKED_HANDLES]: state.blockedHandles });
+    renderWhitelist();
+    renderBlocklist();
+  }
+
   function renderAll() {
     renderHeader();
     renderStats();
     renderFilters();
     renderBlocklist();
+    renderWhitelist();
   }
 
   async function saveSettings(partial) {
@@ -208,7 +249,11 @@
     const merged = normalizeHandleList([...state.blockedHandles, ...parsed]);
     const added = merged.length - state.blockedHandles.length;
     $("blockInput").value = "";
-    await saveBlocklist(merged);
+    state.whitelistedHandles = state.whitelistedHandles.filter(handle => !parsed.includes(handle));
+    state.blockedHandles = merged;
+    await chrome.storage.local.set({ [STORAGE_KEYS.BLOCKED_HANDLES]: merged, [STORAGE_KEYS.WHITELISTED_HANDLES]: state.whitelistedHandles });
+    renderBlocklist();
+    renderWhitelist();
     showToast(added > 0 ? `Added ${added} handle${added > 1 ? "s" : ""}` : "Already blocked");
   }
 
@@ -228,12 +273,14 @@
     const data = await chrome.storage.local.get([
       STORAGE_KEYS.SETTINGS,
       STORAGE_KEYS.BLOCKED_HANDLES,
+      STORAGE_KEYS.WHITELISTED_HANDLES,
       STORAGE_KEYS.CUMULATIVE_STATS,
       STORAGE_KEYS.SIDE_PANEL_MODE,
     ]);
 
     state.settings = normalizeSettings(data[STORAGE_KEYS.SETTINGS]);
     state.blockedHandles = normalizeHandleList(data[STORAGE_KEYS.BLOCKED_HANDLES]);
+    state.whitelistedHandles = normalizeHandleList(data[STORAGE_KEYS.WHITELISTED_HANDLES]);
     state.stats = data[STORAGE_KEYS.CUMULATIVE_STATS] || createEmptyStats();
 
     $("sidePanelBtn").classList.toggle(
@@ -251,6 +298,9 @@
     $("tabFilters").setAttribute("aria-selected", String(tabName === "filters"));
     $("tabBlocklist").classList.toggle("active", tabName === "blocklist");
     $("tabBlocklist").setAttribute("aria-selected", String(tabName === "blocklist"));
+    $("tabWhitelist").classList.toggle("active", tabName === "whitelist");
+    $("tabWhitelist").setAttribute("aria-selected", String(tabName === "whitelist"));
+    $("panelWhitelist").classList.toggle("active", tabName === "whitelist");
     $("panelFilters").classList.toggle("active", tabName === "filters");
     $("panelBlocklist").classList.toggle("active", tabName === "blocklist");
   }
@@ -259,6 +309,7 @@
     const payload = exportBackupPayload({
       settings: state.settings,
       blockedHandles: state.blockedHandles,
+      whitelistedHandles: state.whitelistedHandles,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: "application/json",
@@ -286,6 +337,14 @@
           ...parsed.blockedHandles,
         ]);
         updates[STORAGE_KEYS.BLOCKED_HANDLES] = state.blockedHandles;
+      }
+      if (parsed.whitelistedHandles) {
+        state.whitelistedHandles = normalizeHandleList([...state.whitelistedHandles, ...parsed.whitelistedHandles]);
+      }
+      if (parsed.blockedHandles || parsed.whitelistedHandles) {
+        state.blockedHandles = state.blockedHandles.filter(handle => !state.whitelistedHandles.includes(handle));
+        updates[STORAGE_KEYS.BLOCKED_HANDLES] = state.blockedHandles;
+        updates[STORAGE_KEYS.WHITELISTED_HANDLES] = state.whitelistedHandles;
       }
       if (parsed.settings) {
         state.settings = parsed.settings;
@@ -403,6 +462,16 @@
 
     $("tabFilters").addEventListener("click", () => switchTab("filters"));
     $("tabBlocklist").addEventListener("click", () => switchTab("blocklist"));
+    $("tabWhitelist").addEventListener("click", () => switchTab("whitelist"));
+    $("addWhitelistBtn").addEventListener("click", addWhitelistEntries);
+    $("whitelistInput").addEventListener("keydown", e => { if (e.key === "Enter") addWhitelistEntries(); });
+    $("whitelistList").addEventListener("click", async e => {
+      const btn = e.target.closest(".chip-del");
+      if (!btn) return;
+      state.whitelistedHandles = state.whitelistedHandles.filter(handle => handle !== btn.dataset.item);
+      await chrome.storage.local.set({ [STORAGE_KEYS.WHITELISTED_HANDLES]: state.whitelistedHandles });
+      renderWhitelist();
+    });
 
     $("addBlockBtn").addEventListener("click", addBlockEntries);
     $("blockInput").addEventListener("keydown", (e) => {
@@ -464,6 +533,10 @@
           changes[STORAGE_KEYS.BLOCKED_HANDLES].newValue
         );
         renderBlocklist();
+      }
+      if (changes[STORAGE_KEYS.WHITELISTED_HANDLES]) {
+        state.whitelistedHandles = normalizeHandleList(changes[STORAGE_KEYS.WHITELISTED_HANDLES].newValue);
+        renderWhitelist();
       }
       if (changes[STORAGE_KEYS.CUMULATIVE_STATS]) {
         state.stats = changes[STORAGE_KEYS.CUMULATIVE_STATS].newValue || createEmptyStats();

@@ -37,6 +37,7 @@ test("legacy backups keep handles and ignore unsupported fields", () => {
   const parsed = parseImportPayload(backup);
   assert.deepEqual(parsed, {
     blockedHandles: ["example"],
+    whitelistedHandles: null,
     settings: { ...DEFAULT_SETTINGS, minFollowersUnverified: 525 },
   });
   const exported = exportBackupPayload(backup);
@@ -434,4 +435,11 @@ test("startup and install clear the badge while recording counts never sets it",
   const reply = await new Promise(resolve => listeners.message({ type: "recordHidden", entries: [{}] }, {}, resolve));
   assert.equal(reply.ok, true);
   assert.deepEqual(badgeCalls, ["", ""]);
+});
+
+
+test("whitelist backups normalize handles and support whitelist-only imports", () => {
+  const backup = exportBackupPayload({ blockedHandles: ["@bad"], whitelistedHandles: ["@Good", "good"] });
+  assert.deepEqual(backup.whitelistedHandles, ["good"]);
+  assert.deepEqual(parseImportPayload({ whitelistedHandles: ["@Good", "good"] }).whitelistedHandles, ["good"]);
 });

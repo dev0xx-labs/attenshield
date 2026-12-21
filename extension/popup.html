@@ -86,6 +86,9 @@
     <button type="button" class="tab" id="tabBlocklist" role="tab" aria-selected="false" data-tab="blocklist">
       Blocklist <span class="tab-count mono" id="blocklistTotalCount">0</span>
     </button>
+    <button type="button" class="tab" id="tabWhitelist" role="tab" aria-selected="false" data-tab="whitelist">
+      Whitelist <span class="tab-count mono" id="whitelistTotalCount">0</span>
+    </button>
   </nav>
 
   <main class="panel-wrap">
@@ -279,6 +282,15 @@
       </div>
 
       <div class="chips-box" id="blockList" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="panelWhitelist" role="tabpanel">
+      <div class="blocklist-controls">
+        <div class="input-row">
+          <input type="text" id="whitelistInput" class="text-input mono" aria-label="Handles to whitelist" placeholder="@handle" autocomplete="off" spellcheck="false" />
+          <button type="button" class="primary-btn" id="addWhitelistBtn">Add</button>
+        </div>
+      </div>
+      <div class="chips-box" id="whitelistList" aria-live="polite"></div>
     </section>
   </main>
 

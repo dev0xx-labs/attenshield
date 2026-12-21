@@ -25,6 +25,7 @@
   const STORAGE_KEYS = Object.freeze({
     SETTINGS: "settings",
     BLOCKED_HANDLES: "blockedHandles",
+    WHITELISTED_HANDLES: "whitelistedHandles",
     USER_CACHE: "userCache",
     CUMULATIVE_STATS: "cumulativeStats",
     COUNTED_TWEET_IDS: "countedTweetIds",

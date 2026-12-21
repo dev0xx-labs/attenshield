@@ -1594,13 +1594,14 @@ async function run() {
         bar.querySelector(".xs-reason-badge").textContent === "Blocklist" &&
         !/attenshield|tweet hidden/i.test(bar.textContent);
     })()`, pageSid), true);
+    assert.equal(await client.evaluate('!!document.querySelector("#tweet-normal-human .xs-whitelist-btn, #tweet-blocked-handle .xs-whitelist-btn")', pageSid), false);
     await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
     const cleanPeek = `(() => {
       const el = document.getElementById("tweet-blocked-handle");
       const normal = document.getElementById("tweet-normal-human");
       const style = getComputedStyle(el);
       const normalStyle = getComputedStyle(normal);
-      return !el.hasAttribute("data-xs-hidden") && !el.hasAttribute("data-xs-reason") &&
+      return !!el.querySelector(".xs-whitelist-btn") && !normal.querySelector(".xs-whitelist-btn") && !el.hasAttribute("data-xs-hidden") && !el.hasAttribute("data-xs-reason") &&
         !el.querySelector(".xs-placeholder-bar, .xs-placeholder-icon, .xs-reason-badge, .xs-peek-btn, .xs-block-btn") &&
         getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none" &&
         ["display", "padding", "borderWidth", "minHeight"].every(prop => style[prop] === normalStyle[prop]);
@@ -1964,6 +1965,28 @@ async function run() {
     assert.deepEqual(await restarted.evaluate(`Array.from(document.querySelectorAll('#gate-0 .xs-reason-badge'), el => el.textContent)`, timeline), ["Bio tags", "Bio link"]);
     assert.equal(await restarted.evaluate(`!!document.querySelector('#gate-0 .xs-placeholder-icon svg')`, timeline), true);
     console.log("[PASS] Bio link follower boundaries, missing metadata and multiple filter badges");
+    await restarted.evaluate(`(() => {
+      const copy = document.querySelector("#gate-0").cloneNode(true);
+      copy.id = "gate-copy";
+      copy.dataset.tweetId = "300001";
+      document.getElementById("timeline").appendChild(copy);
+    })()`, timeline);
+    await waitFor(() => restarted.evaluate('!!document.querySelector("#gate-copy .xs-peek-btn")', timeline));
+    await restarted.evaluate('document.querySelector("#gate-0 .xs-peek-btn").click()', timeline);
+    assert.equal(await restarted.evaluate('!!document.querySelector("#gate-0 .xs-whitelist-btn")', timeline), true);
+    await restarted.evaluate('document.querySelector("#gate-0 .xs-whitelist-btn").click()', timeline);
+    await waitFor(() => restarted.evaluate('!document.querySelector("#gate-copy").hasAttribute("data-xs-hidden") && !document.querySelector("#gate-0 .xs-whitelist-btn")', timeline));
+    await waitFor(() => restarted.evaluate('chrome.storage.local.get("whitelistedHandles").then(d => d.whitelistedHandles.includes("gate0"))', panel));
+    await restarted.evaluate('document.getElementById("tabWhitelist").click()', panel);
+    assert.equal(await restarted.evaluate('document.getElementById("whitelistList").textContent.includes("@gate0")', panel), true);
+    await restarted.evaluate('document.querySelector("#whitelistList [data-item=gate0]").click()', panel);
+    await waitFor(() => restarted.evaluate('document.querySelector("#gate-0").getAttribute("data-xs-hidden") === "placeholder"', timeline));
+    await restarted.evaluate('document.getElementById("whitelistInput").value = "@Gate0"; document.getElementById("addWhitelistBtn").click()', panel);
+    await waitFor(() => restarted.evaluate('!document.querySelector("#gate-copy").hasAttribute("data-xs-hidden")', timeline));
+    await restarted.evaluate('document.getElementById("tabBlocklist").click(); document.getElementById("blockInput").value = "@gate0"; document.getElementById("addBlockBtn").click()', panel);
+    await waitFor(() => restarted.evaluate('chrome.storage.local.get(["blockedHandles", "whitelistedHandles"]).then(d => d.blockedHandles.includes("gate0") && !d.whitelistedHandles.includes("gate0"))', panel));
+    await restarted.evaluate('document.getElementById("tabWhitelist").click(); document.getElementById("whitelistInput").value = "@gate0"; document.getElementById("addWhitelistBtn").click()', panel);
+    await waitFor(() => restarted.evaluate('chrome.storage.local.get(["blockedHandles", "whitelistedHandles"]).then(d => !d.blockedHandles.includes("gate0") && d.whitelistedHandles.includes("gate0"))', panel));
     assert.deepEqual(restarted.consoleErrors, []);
     console.log("[PASS] Cumulative totals, first reasons, remounts, concurrent tabs, popup reopen and browser restart");
   } finally {

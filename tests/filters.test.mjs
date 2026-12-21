@@ -878,3 +878,13 @@ test("All matching filters are reported while first reason remains the counting 
   assert.equal(result.reason, FILTER_REASONS.BLOCKLIST);
   assert.deepEqual(result.reasons, [FILTER_REASONS.BLOCKLIST, FILTER_REASONS.BIO_HASHTAG, FILTER_REASONS.BIO_LINK]);
 });
+
+
+test("whitelisted authors override every matching filter, including blocklisted quotes", () => {
+  const tweet = { authorHandle: "@TRUSTED", quotedHandles: ["blocked"], text: "🔥🔥🔥", hasMedia: true,
+    profile: { followersCount: 1, followingCount: 5000, bio: "#crypto pump.fun", bioUrls: ["https://pump.fun"] } };
+  const config = { settings: DEFAULT_SETTINGS, blockedHandles: ["trusted", "blocked"] };
+  const decision = evaluateTweet(tweet, config);
+  assert.deepEqual(new Set(decision.reasons), new Set(Object.values(FILTER_REASONS)));
+  assert.deepEqual(evaluateTweet(tweet, {...config, whitelistedHandles: ["@Trusted"]}), {hide: false, reason: null, detail: null});
+});
