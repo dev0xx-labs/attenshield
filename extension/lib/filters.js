@@ -350,14 +350,16 @@
         ? config.handleSet
         : new Set(Array.from(config?.blockedHandles || [], normalizeHandle));
 
+    const matches = [];
+
     // 1. Manual Blocklist: Handle match
     const blockedHandle = matchesBlockedHandle(tweet, handleSet);
     if (blockedHandle) {
-      return {
+      matches.push({
         hide: true,
         reason: FILTER_REASONS.BLOCKLIST,
         detail: `Blocked handle @${blockedHandle}`,
-      };
+      });
     }
 
     const profile = tweet.profile || null;
@@ -384,11 +386,11 @@
       followersCount / followingCount < settings.botRatioThreshold
     ) {
       const ratio = (followersCount / followingCount).toFixed(2);
-      return {
+      matches.push({
         hide: true,
         reason: FILTER_REASONS.BOT_RATIO,
         detail: `Ratio ${ratio}x < ${settings.botRatioThreshold}x (${followersCount}/${followingCount})`,
-      };
+      });
     }
 
     // 3. Bad Ratio: Following > Followers (any account, verified or unverified)
@@ -398,11 +400,11 @@
       followingCount !== null &&
       followingCount > followersCount
     ) {
-      return {
+      matches.push({
         hide: true,
         reason: FILTER_REASONS.RATIO,
         detail: `${followingCount} following > ${followersCount} followers`,
-      };
+      });
     }
 
     // 4. Follow Farm: high following count + low followers/following ratio (any account)
@@ -415,11 +417,11 @@
       followersCount / followingCount < settings.followFarmMaxRatio
     ) {
       const ratio = (followersCount / followingCount).toFixed(2);
-      return {
+      matches.push({
         hide: true,
         reason: FILTER_REASONS.FOLLOW_FARM,
         detail: `${followingCount} following (${ratio}x < ${settings.followFarmMaxRatio}x)`,
-      };
+      });
     }
 
     // 5. Low Reach: Unverified + Low Followers (stays unverified-only)
@@ -429,11 +431,11 @@
       followersCount !== null &&
       followersCount < settings.minFollowersUnverified
     ) {
-      return {
+      matches.push({
         hide: true,
         reason: FILTER_REASONS.LOW_FOLLOWERS,
         detail: `Unverified (${followersCount} < ${settings.minFollowersUnverified} followers)`,
-      };
+      });
     }
 
     // 6. Bio Tags (applies to any account, verified or unverified)
@@ -449,19 +451,22 @@
         profile && profile.hasBioHashtag === true
       );
       if (matchedTag || hasCachedBioHashtag) {
-        return {
+        matches.push({
           hide: true,
           reason: FILTER_REASONS.BIO_HASHTAG,
           detail: matchedTag
             ? `Bio contains hashtag ${matchedTag}`
             : "Bio contains hashtag",
-        };
+        });
       }
     }
 
     // 7. Bio Links (e.g. pump.fun in bio or profile website link; verified or unverified)
     if (
       settings.hideBioLinks &&
+      Number.isFinite(followersCount) && followersCount >= 0 &&
+      Number.isFinite(followingCount) && followingCount >= 0 &&
+      (followersCount < 1000 || (followingCount > 0 && followersCount / followingCount < 2)) &&
       Array.isArray(settings.blockedBioDomains) &&
       settings.blockedBioDomains.length > 0
     ) {
@@ -476,11 +481,11 @@
         settings.blockedBioDomains
       );
       if (matchedDomain) {
-        return {
+        matches.push({
           hide: true,
           reason: FILTER_REASONS.BIO_LINK,
           detail: `Bio/profile link matches ${matchedDomain}`,
-        };
+        });
       }
     }
 
@@ -512,11 +517,11 @@
         mediaHardFormat ||
         mediaTotalScore >= settings.imageSymbolsThreshold
       ) {
-        return {
+        matches.push({
           hide: true,
           reason: FILTER_REASONS.IMAGE_SYMBOLS,
           detail: `Image post with weird symbols (score ${mediaTotalScore})`,
-        };
+        });
       }
     }
 
@@ -526,15 +531,17 @@
         combinedHardFormat ||
         combinedBaseScore >= settings.weirdSymbolsThreshold
       ) {
-        return {
+        matches.push({
           hide: true,
           reason: FILTER_REASONS.WEIRD_SYMBOLS,
           detail: `Weird symbols / fancy Unicode (score ${combinedBaseScore})`,
-        };
+        });
       }
     }
 
-    return { hide: false, reason: null, detail: null };
+    return matches.length
+      ? { ...matches[0], reasons: matches.map(match => match.reason) }
+      : { hide: false, reason: null, detail: null };
   }
 
   const api = {

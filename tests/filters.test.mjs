@@ -741,7 +741,7 @@ test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdo
       domVerified: true,
       profile: {
         followersCount: 12000,
-        followingCount: 300,
+        followingCount: 6500,
         isVerified: true,
         bio: "Daily alpha https://t.co/abc123",
         bioUrls: ["https://pump.fun/profile/trenchguerilla"],
@@ -760,7 +760,7 @@ test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdo
       domVerified: false,
       profile: {
         followersCount: 1500,
-        followingCount: 200,
+        followingCount: 800,
         isVerified: false,
         bio: "Solana builder",
         bioUrls: ["https://pump.fun/coin/xyz987"],
@@ -779,7 +779,7 @@ test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdo
       domVerified: true,
       profile: {
         followersCount: 8000,
-        followingCount: 400,
+        followingCount: 4200,
         isVerified: true,
         bio: "Trading live",
         bioUrls: ["https://app.pump.fun/board"],
@@ -798,7 +798,7 @@ test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdo
       domVerified: false,
       profile: {
         followersCount: 2000,
-        followingCount: 300,
+        followingCount: 1100,
         isVerified: false,
         bio: "Find me at pump.fun/profile/trench01",
         bioUrls: [],
@@ -847,4 +847,34 @@ test("Bio Links rule hides pump.fun links (t.co expanded, profile website, subdo
     ).hide,
     false
   );
+});
+
+
+test("Bio link gate requires valid counts and observes follower and ratio boundaries", () => {
+  const settings = { ...DEFAULT_SETTINGS, hideBotRatio: false, hideFollowFarm: false,
+    hideUnverifiedFollowingGtFollowers: false, hideUnverifiedLowFollowers: false,
+    hideBioHashtag: false, hideWeirdSymbols: false, hideImageWithSymbols: false };
+  const cases = [
+    [999, 10, "pump.fun", true], [1000, 500, "pump.fun", false],
+    [1000, 501, "pump.fun", true], [50000, 30000, "pump.fun", true],
+    [50000, 1000, "pump.fun", false], [5000, 0, "pump.fun", false],
+    [10, 100, "example.com", false], [null, 100, "pump.fun", false],
+    [999, null, "pump.fun", false], [undefined, 10, "pump.fun", false],
+    [999, undefined, "pump.fun", false], [-1, 10, "pump.fun", false],
+    [999, Infinity, "pump.fun", false],
+  ];
+  for (const [followersCount, followingCount, domain, expected] of cases) {
+    const result = evaluateTweet({ authorHandle: "test", profile: {
+      followersCount, followingCount, bioUrls: [`https://${domain}`] } }, { settings });
+    assert.equal(result.hide, expected, JSON.stringify([followersCount, followingCount, domain]));
+    if (expected) assert.equal(result.reason, FILTER_REASONS.BIO_LINK);
+  }
+});
+
+test("All matching filters are reported while first reason remains the counting reason", () => {
+  const result = evaluateTweet({ authorHandle: "blocked", profile: {
+    followersCount: 999, followingCount: 10, bio: "hello #crypto",
+    bioUrls: ["https://pump.fun"] } }, makeConfig({ blockedHandles: ["blocked"] }));
+  assert.equal(result.reason, FILTER_REASONS.BLOCKLIST);
+  assert.deepEqual(result.reasons, [FILTER_REASONS.BLOCKLIST, FILTER_REASONS.BIO_HASHTAG, FILTER_REASONS.BIO_LINK]);
 });

@@ -766,7 +766,7 @@ function buildMockGraphQLPayload() {
                                 },
                                 relationship_counts: {
                                   followers: 15000,
-                                  following: 400,
+                                  following: 8000,
                                 },
                                 legacy: {
                                   description: "Daily launches https://t.co/pump123",
@@ -1591,11 +1591,19 @@ async function run() {
     await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
     assert.equal(await client.evaluate(`(() => {
       const el = document.getElementById("tweet-blocked-handle");
-      return !el.hasAttribute("data-xs-hidden") && !el.querySelector(".xs-placeholder-bar") &&
+      return !el.hasAttribute("data-xs-hidden") && el.querySelector(".xs-peek-btn").textContent === "Hide" &&
         getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none";
     })()`, pageSid), true);
     await client.evaluate('new Promise(resolve => setTimeout(resolve, 200))', pageSid);
-    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-placeholder-bar") === null', pageSid), true);
+    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").textContent', pageSid), "Hide");
+    await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
+    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle").getAttribute("data-xs-hidden")', pageSid), "placeholder");
+    assert.equal(await client.evaluate(`(() => {
+      const bar = document.querySelector("#tweet-blocked-handle .xs-placeholder-bar");
+      return !!bar.querySelector(".xs-placeholder-icon svg") &&
+        bar.querySelector(".xs-reason-badge").textContent === "Blocklist" &&
+        !/attenshield|tweet hidden/i.test(bar.textContent);
+    })()`, pageSid), true);
 
     // Verify popup live stats DOM reflects 11 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
     const popupStats = await waitFor(async () => {
@@ -1909,6 +1917,37 @@ async function run() {
       document.querySelectorAll('[data-xs-hidden="placeholder"]').length === 11
     `, timeline));
     assert.deepEqual(await readCounts(restarted, panel), ["17", "6", "3", "2"]);
+    await restarted.evaluate(`(async () => {
+      const {settings} = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({settings: {...settings, hideBotRatio: false,
+        hideFollowFarm: false, hideUnverifiedFollowingGtFollowers: false,
+        hideUnverifiedLowFollowers: false, hideBioHashtag: true,
+        hideWeirdSymbols: false, hideImageWithSymbols: false}});
+    })()`, panel);
+    await restarted.evaluate(`(() => {
+      const cases = [[999,10,"pump.fun"], [1000,500,"pump.fun"],
+        [1000,501,"pump.fun"], [50000,30000,"pump.fun"],
+        [50000,1000,"pump.fun"], [5000,0,"pump.fun"],
+        [10,100,"example.com"], [null,100,"pump.fun"], [999,null,"pump.fun"]];
+      const main = document.getElementById("timeline");
+      main.innerHTML = cases.map((_, i) =>
+        '<div data-testid="cellInnerDiv"><article data-testid="tweet" id="gate-' + i + '">' +
+        '<div data-testid="User-Name"><a href="/gate' + i + '">@gate' + i + '</a></div>' +
+        '<div data-testid="tweetText">normal post</div><a href="/gate' + i + '/status/' + (200001+i) + '">time</a>' +
+        '</article></div>').join("");
+      window.postMessage({source: "attenshield-interceptor", type: "ATTENSHIELD_USERS",
+        users: cases.map(([followersCount, followingCount, domain], i) => ({
+          handle: 'gate' + i, followersCount, followingCount,
+          bio: i === 0 ? '#crypto' : '', bioUrls: ['https://' + domain]
+        }))}, "*");
+    })()`, timeline);
+    await waitFor(() => restarted.evaluate(`document.querySelector('#gate-8').getAttribute('data-attenshield-profile')?.includes('flw=999')`, timeline));
+    assert.deepEqual(await restarted.evaluate(`Array.from({length: 9}, (_, i) =>
+      document.querySelector('#gate-' + i).getAttribute('data-xs-reason'))`, timeline),
+      ["bio_hashtag", null, "bio_link", "bio_link", null, null, null, null, null]);
+    assert.deepEqual(await restarted.evaluate(`Array.from(document.querySelectorAll('#gate-0 .xs-reason-badge'), el => el.textContent)`, timeline), ["Bio tags", "Bio link"]);
+    assert.equal(await restarted.evaluate(`!!document.querySelector('#gate-0 .xs-placeholder-icon svg')`, timeline), true);
+    console.log("[PASS] Bio link follower boundaries, missing metadata and multiple filter badges");
     assert.deepEqual(restarted.consoleErrors, []);
     console.log("[PASS] Cumulative totals, first reasons, remounts, concurrent tabs, popup reopen and browser restart");
   } finally {

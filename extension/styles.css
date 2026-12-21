@@ -18,11 +18,31 @@
   font: 13px/1.4 system-ui, sans-serif;
 }
 
+.xs-placeholder-reasons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.xs-placeholder-icon svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.xs-reason-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(113, 118, 123, 0.12);
+  font-size: 11px;
+}
+
 .xs-peek-btn {
   border: 0;
   padding: 4px 0;
   background: transparent;
-  color: rgb(29, 155, 240);
+  color: inherit;
   font: inherit;
   cursor: pointer;
 }

@@ -354,33 +354,59 @@
     tweetEl.setAttribute(ATTRS.DEBUG_DECISION, decisionText);
   }
 
+  const REASON_LABELS = {
+    blocklist: "Blocklist", bot_ratio: "Bot ratio", ratio: "Bad ratio",
+    follow_farm: "Follow farm", low_followers: "Low followers",
+    bio_hashtag: "Bio tags", bio_link: "Bio link",
+    image_symbols: "Image symbols", weird_symbols: "Weird symbols",
+  };
+
   function applyHiddenState(tweetEl, decision, key) {
-    if (peeked.get(tweetEl) === key) return;
-    peeked.delete(tweetEl);
-    tweetEl.setAttribute(ATTRS.HIDDEN, "placeholder");
+    const revealed = peeked.get(tweetEl) === key;
+    if (!revealed) peeked.delete(tweetEl);
+    if (revealed) tweetEl.removeAttribute(ATTRS.HIDDEN);
+    else tweetEl.setAttribute(ATTRS.HIDDEN, "placeholder");
     tweetEl.setAttribute(ATTRS.REASON, decision.reason || "filtered");
     let bar = tweetEl.querySelector(":scope > .xs-placeholder-bar");
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "xs-placeholder-bar";
-      const label = document.createElement("span");
-      label.textContent = "Attenshield · Tweet hidden";
+      const reasons = document.createElement("span");
+      reasons.className = "xs-placeholder-reasons";
+      const icon = document.createElement("span");
+      icon.className = "xs-placeholder-icon";
+      icon.innerHTML = SHIELD_SVG;
+      reasons.append(icon);
       const button = document.createElement("button");
       button.type = "button";
       button.className = "xs-peek-btn";
-      button.textContent = "Peek";
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        peeked.set(tweetEl, bar.tweetKey);
-        tweetEl.removeAttribute(ATTRS.HIDDEN);
-        tweetEl.removeAttribute(ATTRS.REASON);
-        bar.remove();
+        if (peeked.get(tweetEl) === bar.tweetKey) peeked.delete(tweetEl);
+        else peeked.set(tweetEl, bar.tweetKey);
+        applyHiddenState(tweetEl, bar.decision, bar.tweetKey);
       });
-      bar.append(label, button);
+      bar.append(reasons, button);
       tweetEl.prepend(bar);
     }
     bar.tweetKey = key;
+    bar.decision = decision;
+    const button = bar.querySelector(".xs-peek-btn");
+    const buttonText = revealed ? "Hide" : "Peek";
+    if (button.textContent !== buttonText) button.textContent = buttonText;
+    const reasons = bar.querySelector(".xs-placeholder-reasons");
+    const signature = decision.reasons.join(",");
+    if (reasons.dataset.signature !== signature) {
+      reasons.querySelectorAll(".xs-reason-badge").forEach(badge => badge.remove());
+      for (const reason of decision.reasons) {
+        const badge = document.createElement("span");
+        badge.className = "xs-reason-badge";
+        badge.textContent = REASON_LABELS[reason] || reason;
+        reasons.append(badge);
+      }
+      reasons.dataset.signature = signature;
+    }
   }
 
   function unhideTweet(tweetEl) {
