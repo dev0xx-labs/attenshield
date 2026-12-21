@@ -362,10 +362,9 @@
   };
 
   function applyHiddenState(tweetEl, decision, key) {
-    const revealed = peeked.get(tweetEl) === key;
-    if (!revealed) peeked.delete(tweetEl);
-    if (revealed) tweetEl.removeAttribute(ATTRS.HIDDEN);
-    else tweetEl.setAttribute(ATTRS.HIDDEN, "placeholder");
+    if (peeked.get(tweetEl) === key) return;
+    peeked.delete(tweetEl);
+    tweetEl.setAttribute(ATTRS.HIDDEN, "placeholder");
     tweetEl.setAttribute(ATTRS.REASON, decision.reason || "filtered");
     let bar = tweetEl.querySelector(":scope > .xs-placeholder-bar");
     if (!bar) {
@@ -380,21 +379,19 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "xs-peek-btn";
+      button.textContent = "Peek";
       button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (peeked.get(tweetEl) === bar.tweetKey) peeked.delete(tweetEl);
-        else peeked.set(tweetEl, bar.tweetKey);
-        applyHiddenState(tweetEl, bar.decision, bar.tweetKey);
+        peeked.set(tweetEl, bar.tweetKey);
+        tweetEl.removeAttribute(ATTRS.HIDDEN);
+        tweetEl.removeAttribute(ATTRS.REASON);
+        bar.remove();
       });
       bar.append(reasons, button);
       tweetEl.prepend(bar);
     }
     bar.tweetKey = key;
-    bar.decision = decision;
-    const button = bar.querySelector(".xs-peek-btn");
-    const buttonText = revealed ? "Hide" : "Peek";
-    if (button.textContent !== buttonText) button.textContent = buttonText;
     const reasons = bar.querySelector(".xs-placeholder-reasons");
     const signature = decision.reasons.join(",");
     if (reasons.dataset.signature !== signature) {

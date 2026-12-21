@@ -1588,22 +1588,32 @@ async function run() {
         getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display === "none"
       );
     })()`, pageSid), true);
-    await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
-    assert.equal(await client.evaluate(`(() => {
-      const el = document.getElementById("tweet-blocked-handle");
-      return !el.hasAttribute("data-xs-hidden") && el.querySelector(".xs-peek-btn").textContent === "Hide" &&
-        getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none";
-    })()`, pageSid), true);
-    await client.evaluate('new Promise(resolve => setTimeout(resolve, 200))', pageSid);
-    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").textContent', pageSid), "Hide");
-    await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
-    assert.equal(await client.evaluate('document.querySelector("#tweet-blocked-handle").getAttribute("data-xs-hidden")', pageSid), "placeholder");
     assert.equal(await client.evaluate(`(() => {
       const bar = document.querySelector("#tweet-blocked-handle .xs-placeholder-bar");
       return !!bar.querySelector(".xs-placeholder-icon svg") &&
         bar.querySelector(".xs-reason-badge").textContent === "Blocklist" &&
         !/attenshield|tweet hidden/i.test(bar.textContent);
     })()`, pageSid), true);
+    await client.evaluate('document.querySelector("#tweet-blocked-handle .xs-peek-btn").click()', pageSid);
+    const cleanPeek = `(() => {
+      const el = document.getElementById("tweet-blocked-handle");
+      const normal = document.getElementById("tweet-normal-human");
+      const style = getComputedStyle(el);
+      const normalStyle = getComputedStyle(normal);
+      return !el.hasAttribute("data-xs-hidden") && !el.hasAttribute("data-xs-reason") &&
+        !el.querySelector(".xs-placeholder-bar, .xs-placeholder-icon, .xs-reason-badge, .xs-peek-btn") &&
+        getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none" &&
+        ["display", "padding", "borderWidth", "minHeight"].every(prop => style[prop] === normalStyle[prop]);
+    })()`;
+    assert.equal(await client.evaluate(cleanPeek, pageSid), true);
+    await client.evaluate(`(() => {
+      const marker = document.createElement("span");
+      document.getElementById("tweet-blocked-handle").appendChild(marker);
+      marker.remove();
+    })()`, pageSid);
+    await client.evaluate('new Promise(resolve => setTimeout(resolve, 250))', pageSid);
+    assert.equal(await client.evaluate(cleanPeek, pageSid), true);
+    assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
 
     // Verify popup live stats DOM reflects 11 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts
     const popupStats = await waitFor(async () => {
