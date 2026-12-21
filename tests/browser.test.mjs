@@ -1601,7 +1601,7 @@ async function run() {
       const style = getComputedStyle(el);
       const normalStyle = getComputedStyle(normal);
       return !el.hasAttribute("data-xs-hidden") && !el.hasAttribute("data-xs-reason") &&
-        !el.querySelector(".xs-placeholder-bar, .xs-placeholder-icon, .xs-reason-badge, .xs-peek-btn") &&
+        !el.querySelector(".xs-placeholder-bar, .xs-placeholder-icon, .xs-reason-badge, .xs-peek-btn, .xs-block-btn") &&
         getComputedStyle(el.querySelector('[data-testid="tweetText"]')).display !== "none" &&
         ["display", "padding", "borderWidth", "minHeight"].every(prop => style[prop] === normalStyle[prop]);
     })()`;
@@ -1613,6 +1613,12 @@ async function run() {
     })()`, pageSid);
     await client.evaluate('new Promise(resolve => setTimeout(resolve, 250))', pageSid);
     assert.equal(await client.evaluate(cleanPeek, pageSid), true);
+    await client.evaluate('document.querySelector("#tweet-bad-ratio .xs-peek-btn").click()', pageSid);
+    const cleanRatioPeek = cleanPeek.replaceAll("tweet-blocked-handle", "tweet-bad-ratio");
+    assert.equal(await client.evaluate(cleanRatioPeek, pageSid), true);
+    await client.evaluate('document.getElementById("tweet-bad-ratio").appendChild(document.createElement("span"))', pageSid);
+    await client.evaluate('new Promise(resolve => setTimeout(resolve, 250))', pageSid);
+    assert.equal(await client.evaluate(cleanRatioPeek, pageSid), true);
     assert.equal(await client.evaluate('document.getElementById("statTotal").textContent', popupSid), "11");
 
     // Verify popup live stats DOM reflects 11 hidden, Bot/Farm === 1, and distinct Bio Tags and Bio Links counts

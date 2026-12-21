@@ -387,6 +387,8 @@
         tweetEl.removeAttribute(ATTRS.HIDDEN);
         tweetEl.removeAttribute(ATTRS.REASON);
         bar.remove();
+        tweetEl.querySelector(".xs-block-btn")?.remove();
+        tweetEl.removeAttribute(ATTRS.BTN_INJECTED);
       });
       bar.append(reasons, button);
       tweetEl.prepend(bar);
@@ -515,7 +517,8 @@
       }
 
       const parsed = parseTweetDom(tweetEl);
-      injectQuickBlockButton(tweetEl, parsed.authorHandle);
+      const key = getTweetKey(tweetEl, parsed.authorHandle, parsed.text);
+      if (peeked.get(tweetEl) !== key) injectQuickBlockButton(tweetEl, parsed.authorHandle);
 
       const decision = evaluateTweet(parsed, { settings, handleSet });
 
@@ -526,7 +529,6 @@
       );
 
       if (decision.hide) {
-        const key = getTweetKey(tweetEl, parsed.authorHandle, parsed.text);
         applyHiddenState(tweetEl, decision, key);
         if (!reported.has(key)) {
           reported.add(key);

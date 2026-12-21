@@ -26,17 +26,11 @@ function findChromiumBinary() {
   throw new Error("No Chromium/Chrome binary found to render SVG icons.");
 }
 
-// Solid backing keeps the mark independent of Chrome's toolbar and hover colors.
-// Coordinates snap to the target pixel grid at every registered raster size.
 export function buildIconSvg(size) {
-  const px = value => Math.round(value * size / 16);
-  const p = (x, y) => `${px(x)} ${px(y)}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">
-  <rect width="${size}" height="${size}" fill="#111318"/>
-  <path d="M ${p(8, 1)} L ${p(14, 3)} L ${p(14, 9)} L ${p(13, 12)} L ${p(8, 15)} L ${p(3, 12)} L ${p(2, 9)} L ${p(2, 3)} Z" fill="#f0f1f3"/>
-  <path d="M ${p(8, 3)} L ${p(12, 4)} L ${p(12, 9)} L ${p(11, 11)} L ${p(8, 13)} L ${p(5, 11)} L ${p(4, 9)} L ${p(4, 4)} Z" fill="#111318"/>
-  <path d="M ${p(5, 5)} L ${p(7, 5)} L ${p(11, 11)} L ${p(9, 11)} Z" fill="#f0f1f3"/>
-  <path d="M ${p(11, 4)} L ${p(12, 5)} L ${p(6, 12)} L ${p(5, 11)} Z" fill="#e8c878"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 16 16">
+  <path d="M8 0.8 14.3 3v4.4c0 3.6-2.4 6-6.3 7.8C4.1 13.4 1.7 11 1.7 7.4V3Z" fill="#202b3a"/>
+  <path d="M8 2.1 13 3.8v3.6c0 2.9-1.8 4.8-5 6.4-3.2-1.6-5-3.5-5-6.4V3.8Z" fill="#f5f8ff"/>
+  <path d="M8 3.5 11.7 4.8v2.6c0 2.1-1.2 3.5-3.7 4.9-2.5-1.4-3.7-2.8-3.7-4.9V4.8Z" fill="#346bd7"/>
 </svg>`;
 }
 
